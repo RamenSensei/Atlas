@@ -1,0 +1,78 @@
+# Build artifacts
+target/
+**/target/
+*.perf
+flamegraph.svg
+perf.data*
+
+# Go
+bin/
+*.out
+coverage.txt
+# go.work
+# go.work.sum
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.venv-ai/
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.zed/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+*.tmp
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+**/coinbase_key.json
+**/api_keys.json
+
+# Project data
+data/replay/*.bin
+data/replay/*.parquet
+data/replay/*.csv
+!data/replay/.gitkeep
+ai/checkpoints/
+*.pt
+*.safetensors
+*.onnx
+deploy/prometheus_data/
+deploy/grafana_data/
+
+# Logs
+logs/
+*.log
