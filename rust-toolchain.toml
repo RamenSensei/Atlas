@@ -1,0 +1,9 @@
+# Pin the Rust toolchain so every contributor and CI run uses the same
+# rustc / rustfmt / clippy. rustup reads this file automatically when any
+# cargo or rustc command is invoked inside the workspace.
+
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy", "rust-src"]
+profile = "default"
+# targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]

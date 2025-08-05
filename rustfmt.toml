@@ -1,0 +1,10 @@
+# Only stable rustfmt options are used so the CI behaviour matches local
+# `cargo fmt` exactly.
+
+max_width = 100
+hard_tabs = false
+tab_spaces = 4
+newline_style = "Unix"
+
+# group_imports = "StdExternalCrate"  # nightly only
+# imports_granularity = "Crate"       # nightly only

@@ -1,0 +1,39 @@
+# Cross-editor formatting baseline. Most major editors (VS Code, JetBrains,
+# Vim, Emacs, Sublime) read this file without any plugin configuration.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+[*.rs]
+indent_size = 4
+
+[*.go]
+indent_style = tab
+indent_size = 4
+
+[*.py]
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.toml]
+indent_size = 2
+
+# Markdown uses "two trailing spaces + newline" to encode a soft line break,
+# so trailing whitespace must not be stripped here.
+[*.md]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# Makefiles require literal tabs as recipe indentation.
+[Makefile]
+indent_style = tab
