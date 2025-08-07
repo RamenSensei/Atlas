@@ -1,0 +1,11 @@
+# clippy.toml — numeric thresholds for clippy lints.
+# Lint categories are enabled per-crate via #![warn(clippy::...)] in lib.rs / main.rs.
+
+# Tightened from default 200: financial structs are cache-sensitive,
+# so warn earlier on `large_enum_variant`.
+enum-variant-size-threshold = 128
+
+# literal-representation-threshold = 16384
+
+# Relaxed from default 25: matching-engine hot loops are legitimately complex.
+cognitive-complexity-threshold = 30
