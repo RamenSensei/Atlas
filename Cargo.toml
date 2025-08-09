@@ -1,0 +1,169 @@
+# =============================================================================
+# Cargo.toml — Atlas-MARS workspace root manifest
+# -----------------------------------------------------------------------------
+# Root of the Rust side. A Cargo workspace lets multiple crates share a single
+# target/, Cargo.lock, and dependency resolution, giving us:
+#   1. Cross-crate reuse of build artifacts — touching book-core does not
+#      rebuild core-types.
+#   2. Centralized version pinning — every crate uses the same tokio version,
+#      avoiding "diamond dependency" issues (the same type from v1.30 and
+#      v1.35 being incompatible).
+#   3. Coordinated publishing — `cargo publish` walks the dependency order.
+#
+# A workspace has three central blocks:
+#   [workspace]                root marker, lists member crates
+#   [workspace.package]        metadata inherited by member crates
+#   [workspace.dependencies]   versioned dependency catalog; members opt in
+#                              via `dep.workspace = true`
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# [workspace] — workspace root
+# -----------------------------------------------------------------------------
+[workspace]
+# resolver = "2" enables the 2nd-generation Cargo resolver (default in
+# 2021 edition). Resolver v1 leaked feature flags from dev-dependencies and
+# build-dependencies into normal builds — for example, a test pulling in
+# serde/std would propagate `std` into a no_std target. v2 fixes this by
+# separating features strictly per target.
+resolver = "2"
+
+# members: every crate that belongs to the workspace (path relative to the
+# repo root). Order does not matter, but a "bottom up" listing reads better.
+members = [
+
+]
+
+# -----------------------------------------------------------------------------
+# [workspace.package] — shared package metadata
+# -----------------------------------------------------------------------------
+# Member crates inherit these via `version.workspace = true` etc., so version
+# numbers, authors, and licenses are written once.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"        # 2021 edition is the most broadly supported; 2024 is published but still settling.
+authors = ["Atlas-MARS contributors"]
+license = "MIT OR Apache-2.0"   # Rust convention: dual license, user picks.
+repository = "https://github.com/atlas-mars/atlas-mars"
+readme = "../../README.md"
+# rust-version: minimum rustc to compile. Cargo refuses to build with older
+# toolchains rather than producing cryptic errors. This is an explicit
+# contract.
+rust-version = "1.80"
+
+# -----------------------------------------------------------------------------
+# [workspace.dependencies] — centralized dependency catalog
+# -----------------------------------------------------------------------------
+# Member crates opt in by writing:
+#   [dependencies]
+#   serde = { workspace = true }
+# which inherits both the version and the feature set declared here.
+# -----------------------------------------------------------------------------
+[workspace.dependencies]
+# === Serialization ===================================================
+# serde is Rust's de-facto serialization framework: trait-based, zero-cost.
+# The `derive` feature enables `#[derive(Serialize, Deserialize)]`.
+serde = { version = "1.0", features = ["derive"] }
+# serde_json: JSON support. Required for the Coinbase WebSocket feed.
+serde_json = "1.0"
+# bincode: Rust-native compact binary format, used for the internal event
+# log and replay files. ~5–10× smaller than JSON and ~10× faster to decode.
+# === Async runtime ===================================================
+# tokio is the dominant async runtime (IO, timers, scheduler).
+# "full" enables every feature (net, time, sync, macros, rt-multi-thread).
+# Production builds usually trim this; we keep "full" during development.
+# tokio-tungstenite: WebSocket client/server on top of tokio. Used for the
+# Coinbase WS feed. "native-tls" provides wss:// (TLS) support.
+# futures: core async traits and utilities (Stream, Sink, StreamExt, ...).
+# async-trait: shim for `async fn` in traits. Stable Rust now supports
+# `async fn` in traits, but dyn-compat still needs this crate.
+# === Error handling ==================================================
+# thiserror: derives error enums in libraries via `#[derive(Error)]`.
+thiserror = "1.0"
+# anyhow: ergonomic boxed-error type for application code. Convention: use
+# thiserror in libraries and anyhow in binaries.
+# === Logging and observability =======================================
+# tracing: structured logging + distributed tracing, by the tokio team.
+# Stronger than the legacy `log` crate: spans, events, fields, sampling.
+# tracing-subscriber: renders tracing events to stdout / file / jaeger.
+# === Data structures and utilities ===================================
+# parking_lot: faster Mutex / RwLock than std, identical API but no poison
+# wrapping (no Result around lock).
+# crossbeam: lock-free / low-lock data structures (channels, queues,
+# SkipList). The matching engine hot path uses its ArrayQueue for SPSC.
+# smallvec: stack-allocated small arrays that fall back to the heap on
+# overflow. Useful for "first N orders at a level" patterns.
+# ahash: 2–5× faster than std's default SipHash, but not HashDoS resistant;
+# only for trusted internal data.
+# rust_decimal: arbitrary-precision decimal. Internal hot path uses i64
+# fixed-point; rust_decimal is the boundary type (Postgres NUMERIC,
+# Coinbase JSON "50000.12", etc.).
+# bytes: zero-copy byte buffers, almost mandatory for networking code.
+# === Time ============================================================
+# chrono: timezone-aware datetime. Coinbase APIs use ISO-8601.
+# `time` is the more modern alternative; Atlas-MARS sticks with chrono.
+# === Math and randomness =============================================
+# rand: RNG. Synthetic feed generators use SeedableRng for determinism.
+# === Testing and benchmarking ========================================
+# criterion: best-in-class microbenchmark framework. Auto outlier
+# detection, HTML reports, cross-commit regression tracking. Dev-only.
+# proptest: property-based testing (QuickCheck-style). Finds an order of
+# magnitude more bugs than example tests on state machines like ours.
+# pretty_assertions: colored diff on failure, far more readable than the
+# default std output.
+# === Internal workspace crates ======================================
+# Member-to-member dependencies also use central paths.
+# Example: book-core depends on core-types via
+#   [dependencies] core-types = { workspace = true }
+# -----------------------------------------------------------------------------
+# [profile.*] — compile profile tuning
+# -----------------------------------------------------------------------------
+# Cargo ships two default profiles: dev (debug) and release. We override them
+# at the workspace root for the trading-system workload.
+#
+#   - dev:     unoptimized, debug symbols, fast compile. `cargo build`, `cargo test`.
+#   - release: O3, slim symbols, slow compile. `cargo build --release`.
+#   - bench:   used by Criterion; similar to release, slightly more aggressive.
+# -----------------------------------------------------------------------------
+# Release: squeeze the hot path.
+
+[profile.release]
+# opt-level: 0 none, 1 light, 2 default, 3 aggressive, "s"/"z" size.
+# 3 enables inlining, loop unrolling, vectorization, etc.
+opt-level = 3
+# lto: link-time optimization. Cross-crate inlining; typically 5–15%
+# improvement. "thin" is parallel LTO; "fat" is single-threaded but more
+# thorough.
+lto = "thin"
+# codegen-units: rustc splits a crate into N parallel units. 1 = best
+# optimization, slowest compile. HFT convention is 1 for release.
+codegen-units = 1
+# panic: "unwind" allows `catch_unwind` recovery; "abort" terminates the
+# process. "abort" yields slightly smaller / faster binaries but removes
+# graceful recovery. We start with "unwind"; can revisit "abort" later.
+panic = "unwind"
+# debug: keep debug info even in release for `perf record` / flamegraphs.
+# "line-tables-only" is a middle ground: line numbers without full types.
+debug = "line-tables-only"
+# overflow-checks: debug builds check integer overflow by default; release
+# builds normally do not. Financial systems cannot tolerate silent wrap-
+# around (a wrong position size means real money), so we keep it on.
+overflow-checks = true
+
+# Bench profile (Criterion).
+[profile.bench]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+# Dev profile: prioritize compile speed.
+[profile.dev]
+opt-level = 0
+debug = true
+overflow-checks = true
+
+# Optimize dependencies at O2 in dev so our code stays at O0 (fast compile)
+# without making third-party code slow.
+[profile.dev.package."*"]
+opt-level = 2
