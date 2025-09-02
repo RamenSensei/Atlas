@@ -31,7 +31,7 @@ resolver = "2"
 # members: every crate that belongs to the workspace (path relative to the
 # repo root). Order does not matter, but a "bottom up" listing reads better.
 members = [
-
+    "crates/core-types",
 ]
 
 # -----------------------------------------------------------------------------
@@ -98,6 +98,7 @@ thiserror = "1.0"
 # rust_decimal: arbitrary-precision decimal. Internal hot path uses i64
 # fixed-point; rust_decimal is the boundary type (Postgres NUMERIC,
 # Coinbase JSON "50000.12", etc.).
+rust_decimal = { version = "1.36", features = ["serde-with-str"] }
 # bytes: zero-copy byte buffers, almost mandatory for networking code.
 # === Time ============================================================
 # chrono: timezone-aware datetime. Coinbase APIs use ISO-8601.

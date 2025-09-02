@@ -1,0 +1,33 @@
+[package]
+# Lowest-level crate in the workspace. Depended on by everything, depends on no
+# internal crate. Keep dependencies minimal — it ships in every binary.
+
+name = "core-types"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Atlas-MARS core domain types: Price, Qty, Symbol, OrderId, fixed-point arithmetic"
+categories = ["finance", "data-structures"]
+keywords = ["trading", "orderbook", "fixed-point"]
+
+[lib]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+rust_decimal = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
+criterion = { workspace = true }
+serde_json = { workspace = true }
+
+# harness = false: Criterion provides its own main; disable the built-in test harness.
+[[bench]]
+name = "price_arith"
+harness = false
