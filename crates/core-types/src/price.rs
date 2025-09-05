@@ -265,3 +265,163 @@ impl Price {
         Self(self.0.max(other.0))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use proptest::prelude::*;
+
+    #[test]
+    fn construct_basic() {
+        let p = Price::new(123);
+        assert_eq!(p.raw(), 123);
+        assert!(p.is_positive());
+        assert!(!p.is_zero());
+    }
+
+    #[test]
+    fn zero_is_zero() {
+        assert!(Price::zero().is_zero());
+        assert!(!Price::zero().is_positive());
+    }
+
+    #[test]
+    fn from_decimal_simple() {
+        let p = Price::from_decimal("50000.12345678", Scale::new(8)).unwrap();
+        assert_eq!(p.raw(), 5_000_012_345_678_i64);
+    }
+
+    #[test]
+    fn from_decimal_integer() {
+        let p = Price::from_decimal("100", Scale::new(8)).unwrap();
+        assert_eq!(p.raw(), 10_000_000_000);
+    }
+
+    #[test]
+    fn from_decimal_too_many_decimals_errors() {
+        let r = Price::from_decimal("50000.123456789", Scale::new(8));
+        assert!(matches!(r, Err(CoreError::InvalidDecimal { .. })));
+    }
+
+    #[test]
+    fn to_decimal_roundtrip() {
+        let original = "50000.12345678";
+        let scale = Scale::new(8);
+        let p = Price::from_decimal(original, scale).unwrap();
+        let d = p.to_decimal(scale);
+        assert_eq!(d.to_string(), original);
+    }
+
+    #[test]
+    fn format_with_scale_trims_trailing_zeros() {
+        let p = Price::from_decimal("100.5", Scale::new(8)).unwrap();
+        assert_eq!(p.format_with_scale(Scale::new(8)), "100.5");
+    }
+
+    #[test]
+    fn add_simple() {
+        let a = Price::new(100);
+        let b = Price::new(200);
+        assert_eq!((a + b).raw(), 300);
+    }
+
+    #[test]
+    fn sub_simple() {
+        let a = Price::new(300);
+        let b = Price::new(100);
+        assert_eq!((a - b).raw(), 200);
+    }
+
+    #[test]
+    #[should_panic(expected = "Price addition overflow")]
+    fn add_overflow_panics() {
+        let a = Price::max();
+        let b = Price::new(1);
+        let _ = a + b;
+    }
+
+    #[test]
+    fn neg() {
+        let a = Price::new(123);
+        assert_eq!((-a).raw(), -123);
+    }
+
+    #[test]
+    fn mul_by_int() {
+        assert_eq!((Price::new(50) * 3).raw(), 150);
+    }
+
+    #[test]
+    fn add_assign_works() {
+        let mut a = Price::new(10);
+        a += Price::new(5);
+        assert_eq!(a.raw(), 15);
+    }
+
+    #[test]
+    fn ord_works() {
+        let small = Price::new(1);
+        let big = Price::new(100);
+        assert!(small < big);
+        assert!(big > small);
+        assert_eq!(small.cmp_to(big), Ordering::Less);
+    }
+
+    #[test]
+    fn in_btreemap() {
+        use std::collections::BTreeMap;
+        let mut book: BTreeMap<Price, u32> = BTreeMap::new();
+        book.insert(Price::new(100), 1);
+        book.insert(Price::new(50), 2);
+        book.insert(Price::new(200), 3);
+        let keys: Vec<_> = book.keys().copied().collect();
+        assert_eq!(
+            keys,
+            vec![Price::new(50), Price::new(100), Price::new(200)]
+        );
+    }
+
+    #[test]
+    fn serde_transparent_json() {
+        let p = Price::new(123_456);
+        let j = serde_json::to_string(&p).unwrap();
+        assert_eq!(j, "123456");
+
+        let back: Price = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, p);
+    }
+
+    proptest! {
+        #[test]
+        fn add_commutative(a in -1_000_000_000_i64..1_000_000_000, b in -1_000_000_000_i64..1_000_000_000) {
+            let pa = Price::new(a);
+            let pb = Price::new(b);
+            prop_assert_eq!(pa + pb, pb + pa);
+        }
+
+        #[test]
+        fn add_associative(a in -1_000_000_i64..1_000_000, b in -1_000_000_i64..1_000_000, c in -1_000_000_i64..1_000_000) {
+            let pa = Price::new(a);
+            let pb = Price::new(b);
+            let pc = Price::new(c);
+            prop_assert_eq!((pa + pb) + pc, pa + (pb + pc));
+        }
+
+        #[test]
+        fn sub_inverse(a in -1_000_000_000_i64..1_000_000_000, b in -1_000_000_000_i64..1_000_000_000) {
+            let pa = Price::new(a);
+            let pb = Price::new(b);
+            prop_assert_eq!((pa - pb) + pb, pa);
+        }
+
+        #[test]
+        fn decimal_roundtrip(raw in 0_i64..1_000_000_000_000_i64) {
+            let scale = Scale::new(8);
+            let p = Price::new(raw);
+            let d = p.to_decimal(scale);
+            let back = Price::from_decimal_value(d, scale).unwrap();
+            prop_assert_eq!(p, back);
+        }
+    }
+}
