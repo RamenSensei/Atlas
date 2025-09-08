@@ -186,3 +186,56 @@ impl fmt::Display for Qty {
         write!(f, "qty_raw={}", self.0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn zero_and_positive() {
+        assert!(Qty::zero().is_zero());
+        assert!(Qty::new(1).is_positive());
+        assert!(Qty::new(-1).is_negative());
+    }
+
+    #[test]
+    fn try_positive_ok() {
+        assert!(Qty::try_positive(10).is_ok());
+    }
+
+    #[test]
+    fn try_positive_rejects_zero_and_negative() {
+        assert!(Qty::try_positive(0).is_err());
+        assert!(Qty::try_positive(-1).is_err());
+    }
+
+    #[test]
+    fn decimal_roundtrip() {
+        let q = Qty::from_decimal("0.5", Scale::new(8)).unwrap();
+        assert_eq!(q.raw(), 50_000_000);
+        assert_eq!(q.to_decimal(Scale::new(8)).to_string(), "0.5");
+    }
+
+    #[test]
+    fn arithmetic() {
+        let a = Qty::new(10);
+        let b = Qty::new(3);
+        assert_eq!((a + b).raw(), 13);
+        assert_eq!((a - b).raw(), 7);
+    }
+
+    #[test]
+    fn add_assign_works() {
+        let mut q = Qty::new(5);
+        q += Qty::new(3);
+        assert_eq!(q.raw(), 8);
+    }
+
+    proptest! {
+        #[test]
+        fn add_commutative(a in -1_000_000_i64..1_000_000, b in -1_000_000_i64..1_000_000) {
+            prop_assert_eq!(Qty::new(a) + Qty::new(b), Qty::new(b) + Qty::new(a));
+        }
+    }
+}
