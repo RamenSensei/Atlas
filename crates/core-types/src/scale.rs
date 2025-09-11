@@ -95,3 +95,56 @@ impl Default for ScaleConfig {
         Self::default_crypto()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_factor_8() {
+        let s = Scale::new(8);
+        assert_eq!(s.get(), 8);
+        assert_eq!(s.factor(), 100_000_000);
+    }
+
+    #[test]
+    fn scale_factor_0_is_one() {
+        let s = Scale::new(0);
+        assert_eq!(s.factor(), 1);
+    }
+
+    #[test]
+    fn scale_factor_4_equities() {
+        assert_eq!(Scale::new(4).factor(), 10_000);
+    }
+
+    #[test]
+    #[should_panic(expected = "scale must be <= 18")]
+    fn scale_too_large_panics() {
+        let _ = Scale::new(19);
+    }
+
+    #[test]
+    fn scale_config_default_is_crypto() {
+        let cfg = ScaleConfig::default();
+        assert_eq!(cfg.price, Scale::new(8));
+        assert_eq!(cfg.qty, Scale::new(8));
+    }
+
+    #[test]
+    fn scale_config_equities() {
+        let cfg = ScaleConfig::default_equities();
+        assert_eq!(cfg.price.get(), 4);
+        assert_eq!(cfg.qty.get(), 0);
+    }
+
+    #[test]
+    fn scale_serde_transparent() {
+        let s = Scale::new(8);
+        let json = serde_json::to_string(&s).expect("serialize");
+        assert_eq!(json, "8");
+
+        let back: Scale = serde_json::from_str("8").expect("deserialize");
+        assert_eq!(back, s);
+    }
+}
