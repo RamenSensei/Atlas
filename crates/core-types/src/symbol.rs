@@ -160,3 +160,102 @@ impl<'de> Deserialize<'de> for Symbol {
         Self::new(&s).map_err(serde::de::Error::custom)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn basic() {
+        let s = Symbol::new("BTC-USD").unwrap();
+        assert_eq!(s.as_str(), "BTC-USD");
+        assert_eq!(s.len(), 7);
+        assert!(!s.is_empty());
+    }
+
+    #[test]
+    fn reject_empty() {
+        assert!(Symbol::new("").is_err());
+    }
+
+    #[test]
+    fn reject_too_long() {
+        assert!(Symbol::new("AAAAAAAAAAAAAAAAA").is_err());
+    }
+
+    #[test]
+    fn accept_16_chars() {
+        assert!(Symbol::new("ABCDEFGHIJKLMNOP").is_ok());
+    }
+
+    #[test]
+    fn reject_special_chars() {
+        assert!(Symbol::new("BTC USD").is_err());
+        assert!(Symbol::new("BTC@USD").is_err());
+        assert!(Symbol::new("BTC\nUSD").is_err());
+    }
+
+    #[test]
+    fn allow_slash_dot() {
+        assert!(Symbol::new("USD.JPY").is_ok());
+        assert!(Symbol::new("EUR/USD").is_ok());
+    }
+
+    #[test]
+    fn equality_only_meaningful_bytes() {
+        let a = Symbol::new("BTC").unwrap();
+        let b = Symbol::new("BTC").unwrap();
+        assert_eq!(a, b);
+
+        let c = Symbol::new("ETH").unwrap();
+        assert_ne!(a, c);
+    }
+
+    #[test]
+    fn hash_consistency() {
+        use std::collections::HashMap;
+        let mut m: HashMap<Symbol, i32> = HashMap::new();
+        let a = Symbol::new("BTC-USD").unwrap();
+        let b = Symbol::new("BTC-USD").unwrap();
+        m.insert(a, 1);
+        assert_eq!(m.get(&b), Some(&1));
+    }
+
+    #[test]
+    fn ord_lexicographic() {
+        let a = Symbol::new("AAPL").unwrap();
+        let b = Symbol::new("BTC").unwrap();
+        assert!(a < b);
+    }
+
+    #[test]
+    fn serde_json_roundtrip() {
+        let s = Symbol::new("BTC-USD").unwrap();
+        let j = serde_json::to_string(&s).unwrap();
+        assert_eq!(j, "\"BTC-USD\"");
+        let back: Symbol = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, s);
+    }
+
+    #[test]
+    fn parse() {
+        let s: Symbol = "ETH-USDC".parse().unwrap();
+        assert_eq!(s.as_str(), "ETH-USDC");
+    }
+
+    #[test]
+    fn display_debug() {
+        let s = Symbol::new("BTC-USD").unwrap();
+        assert_eq!(format!("{s}"), "BTC-USD");
+        assert_eq!(format!("{s:?}"), "Symbol(BTC-USD)");
+    }
+
+    proptest! {
+        #[test]
+        fn legal_symbols_roundtrip(s in "[A-Z]{1,16}") {
+            let sym = Symbol::new(&s).expect("must accept legal");
+            prop_assert_eq!(sym.as_str(), s.as_str());
+        }
+    }
+}
