@@ -188,3 +188,52 @@ pub enum ExecType {
     /// Order expired.
     Expired,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_opposite() {
+        assert_eq!(Side::Buy.opposite(), Side::Sell);
+        assert_eq!(Side::Sell.opposite(), Side::Buy);
+    }
+
+    #[test]
+    fn side_as_index() {
+        assert_eq!(Side::Buy.as_index(), 0);
+        assert_eq!(Side::Sell.as_index(), 1);
+    }
+
+    #[test]
+    fn side_as_char_fix() {
+        assert_eq!(Side::Buy.as_char(), 'B');
+        assert_eq!(Side::Sell.as_char(), 'S');
+    }
+
+    #[test]
+    fn side_display() {
+        assert_eq!(format!("{}", Side::Buy), "buy");
+        assert_eq!(format!("{}", Side::Sell), "sell");
+    }
+
+    #[test]
+    fn order_type_serde() {
+        let t = OrderType::Limit;
+        let j = serde_json::to_string(&t).unwrap();
+        assert_eq!(j, "\"Limit\"");
+    }
+
+    #[test]
+    fn tif_default_is_gtc() {
+        let t: TimeInForce = Default::default();
+        assert_eq!(t, TimeInForce::Gtc);
+    }
+
+    #[test]
+    fn reject_reason_eq() {
+        let a = RejectReason::OverMaxNotional;
+        let b = RejectReason::OverMaxNotional;
+        assert_eq!(a, b);
+    }
+}

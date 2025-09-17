@@ -231,3 +231,79 @@ impl<'de> Deserialize<'de> for ClientOrderId {
         Self::new(&s).map_err(serde::de::Error::custom)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn order_id_basic() {
+        let id = OrderId::from_raw(0x1234_5678_9ABC_DEF0);
+        assert_eq!(id.raw(), 0x1234_5678_9ABC_DEF0);
+        assert!(!id.is_null());
+        assert!(OrderId::null().is_null());
+    }
+
+    #[test]
+    fn order_id_pack_unpack() {
+        let ts = 1_234_567_u64;
+        let shard = 42_u64;
+        let seq = 7_u64;
+        let raw = (ts << 22) | (shard << 12) | seq;
+        let id = OrderId::from_raw(raw);
+
+        assert_eq!(id.timestamp_ms(), ts);
+        assert_eq!(id.shard(), 42);
+        assert_eq!(id.seq(), 7);
+    }
+
+    #[test]
+    fn order_id_generator_unique() {
+        let gen = OrderIdGenerator::new(1);
+        let mut set = HashSet::new();
+        for _ in 0..1000 {
+            let id = gen.next();
+            assert!(set.insert(id), "duplicate OrderId generated");
+        }
+    }
+
+    #[test]
+    fn order_id_generator_monotonic() {
+        let gen = OrderIdGenerator::new(1);
+        let mut last = gen.next();
+        for _ in 0..1000 {
+            let cur = gen.next();
+            assert!(cur > last, "OrderId not monotonic");
+            last = cur;
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "shard must fit in 10 bits")]
+    fn shard_overflow_panics() {
+        let _ = OrderIdGenerator::new(1024);
+    }
+
+    #[test]
+    fn order_id_display_hex() {
+        let id = OrderId::from_raw(0xDEAD_BEEF);
+        assert_eq!(format!("{id}"), "OID:00000000deadbeef");
+    }
+
+    #[test]
+    fn client_order_id_roundtrip() {
+        let c = ClientOrderId::new("abc-123").unwrap();
+        assert_eq!(c.as_str(), "abc-123");
+        let json = serde_json::to_string(&c).unwrap();
+        assert_eq!(json, "\"abc-123\"");
+        let back: ClientOrderId = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, c);
+    }
+
+    #[test]
+    fn client_order_id_rejects_too_long() {
+        let s = "a".repeat(33);
+        assert!(ClientOrderId::new(&s).is_err());
+    }
+}
