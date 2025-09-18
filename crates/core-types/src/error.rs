@@ -63,3 +63,39 @@ pub enum CoreError {
 
 /// Convenience alias for `std::result::Result<T, CoreError>`.
 pub type Result<T> = std::result::Result<T, CoreError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_decimal_displays_nicely() {
+        let e = CoreError::InvalidDecimal {
+            input: "abc".to_string(),
+        };
+        assert_eq!(format!("{e}"), r#"invalid decimal string: "abc""#);
+    }
+
+    #[test]
+    fn scale_mismatch_displays() {
+        let e = CoreError::ScaleMismatch {
+            expected: 8,
+            actual: 4,
+        };
+        assert_eq!(format!("{e}"), "scale mismatch: expected 8, got 4");
+    }
+
+    #[test]
+    fn from_parse_int_via_question_mark() {
+        fn parser(s: &str) -> Result<i64> {
+            let n: i64 = s.parse()?;
+            Ok(n)
+        }
+
+        let ok = parser("123").unwrap();
+        assert_eq!(ok, 123);
+
+        let err = parser("abc").unwrap_err();
+        assert!(matches!(err, CoreError::ParseInt(_)));
+    }
+}

@@ -143,3 +143,66 @@ impl Monotonic {
         Self::now().elapsed_since(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timestamp_constructors() {
+        assert_eq!(Timestamp::from_nanos(123).nanos(), 123);
+        assert_eq!(Timestamp::from_millis(1).nanos(), 1_000_000);
+        assert_eq!(Timestamp::from_secs(1).nanos(), 1_000_000_000);
+    }
+
+    #[test]
+    fn timestamp_now_is_positive() {
+        let t = Timestamp::now();
+        assert!(t.nanos() > 1_700_000_000_000_000_000);
+    }
+
+    #[test]
+    fn timestamp_diff() {
+        let a = Timestamp::from_secs(100);
+        let b = Timestamp::from_secs(200);
+        assert_eq!(b.diff_nanos(a), 100_000_000_000);
+        assert_eq!(a.diff_nanos(b), -100_000_000_000);
+    }
+
+    #[test]
+    fn timestamp_is_between() {
+        let s = Timestamp::from_secs(100);
+        let e = Timestamp::from_secs(200);
+        let mid = Timestamp::from_secs(150);
+        let outside = Timestamp::from_secs(300);
+        assert!(mid.is_between(s, e));
+        assert!(!outside.is_between(s, e));
+    }
+
+    #[test]
+    fn timestamp_serde() {
+        let t = Timestamp::from_nanos(1_234_567_890);
+        let j = serde_json::to_string(&t).unwrap();
+        assert_eq!(j, "1234567890");
+        let back: Timestamp = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, t);
+    }
+
+    #[test]
+    fn monotonic_now_is_monotonic() {
+        let a = Monotonic::now();
+        for _ in 0..1000 {
+            std::hint::black_box(0_u64.wrapping_add(1));
+        }
+        let b = Monotonic::now();
+        assert!(b.elapsed_since(a) > 0);
+    }
+
+    #[test]
+    fn monotonic_elapsed_to_now() {
+        let start = Monotonic::now();
+        std::thread::sleep(std::time::Duration::from_micros(100));
+        let elapsed = start.elapsed_to_now();
+        assert!(elapsed >= 100_000);
+    }
+}
