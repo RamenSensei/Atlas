@@ -32,6 +32,7 @@ resolver = "2"
 # repo root). Order does not matter, but a "bottom up" listing reads better.
 members = [
     "crates/core-types",
+    "crates/book-core",
 ]
 
 # -----------------------------------------------------------------------------
@@ -108,10 +109,14 @@ rust_decimal = { version = "1.36", features = ["serde-with-str"] }
 # === Testing and benchmarking ========================================
 # criterion: best-in-class microbenchmark framework. Auto outlier
 # detection, HTML reports, cross-commit regression tracking. Dev-only.
+criterion = { version = "0.5", features = ["html_reports"] }
 # proptest: property-based testing (QuickCheck-style). Finds an order of
 # magnitude more bugs than example tests on state machines like ours.
+proptest = "1.5"
 # pretty_assertions: colored diff on failure, far more readable than the
 # default std output.
+pretty_assertions = "1.4"
+
 # === Internal workspace crates ======================================
 # Member-to-member dependencies also use central paths.
 # Example: book-core depends on core-types via

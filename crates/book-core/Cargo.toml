@@ -1,0 +1,37 @@
+[package]
+# Order book core: OrderBook trait + BookUpdate event + 4 alternative
+# implementations (BTreeMap / Vec-by-tick / HashMap+Heap / Slab+LinkedList)
+# plus Criterion benchmarks comparing them.
+
+name = "book-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Order book core: 4 alternative implementations + benchmarks"
+
+[dependencies]
+core-types = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+smallvec = { workspace = true }
+ahash = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
+criterion = { workspace = true }
+serde_json = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+
+# harness = false required for Criterion's custom main.
+[[bench]]
+name = "apply_update"
+harness = false
+
+[[bench]]
+name = "best_quote"
+harness = false
