@@ -117,3 +117,62 @@ pub fn compute_checksum(snap: &BookSnapshot) -> u64 {
     }
     h.finish()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::impls::BTreeBook;
+    use core_types::Side;
+
+    #[test]
+    fn empty_book_has_no_best() {
+        let b = BTreeBook::new();
+        assert_eq!(b.best_bid(), None);
+        assert_eq!(b.best_ask(), None);
+        assert_eq!(b.spread(), None);
+        assert_eq!(b.mid_price(), None);
+    }
+
+    #[test]
+    fn spread_and_mid() {
+        let mut b = BTreeBook::new();
+        b.apply_update(BookUpdate::Set {
+            side: Side::Buy,
+            price: Price::new(100),
+            qty: Qty::new(10),
+        })
+        .unwrap();
+        b.apply_update(BookUpdate::Set {
+            side: Side::Sell,
+            price: Price::new(110),
+            qty: Qty::new(5),
+        })
+        .unwrap();
+        assert_eq!(b.spread(), Some(Price::new(10)));
+        assert_eq!(b.mid_price(), Some(Price::new(105)));
+    }
+
+    #[test]
+    fn checksum_stable() {
+        let snap = BookSnapshot {
+            bids: vec![Level::new(Price::new(100), Qty::new(10))],
+            asks: vec![Level::new(Price::new(110), Qty::new(5))],
+        };
+        let a = compute_checksum(&snap);
+        let b = compute_checksum(&snap);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn checksum_differs_on_swap() {
+        let snap_a = BookSnapshot {
+            bids: vec![Level::new(Price::new(100), Qty::new(10))],
+            asks: vec![Level::new(Price::new(110), Qty::new(5))],
+        };
+        let snap_b = BookSnapshot {
+            bids: vec![Level::new(Price::new(110), Qty::new(5))],
+            asks: vec![Level::new(Price::new(100), Qty::new(10))],
+        };
+        assert_ne!(compute_checksum(&snap_a), compute_checksum(&snap_b));
+    }
+}

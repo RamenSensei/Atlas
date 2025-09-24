@@ -109,3 +109,37 @@ impl BookUpdate {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modifies_book() {
+        assert!(BookUpdate::Set {
+            side: Side::Buy,
+            price: Price::new(100),
+            qty: Qty::new(10),
+        }
+        .modifies_book());
+
+        assert!(!BookUpdate::Trade {
+            taker_side: Side::Buy,
+            price: Price::new(100),
+            qty: Qty::new(1),
+        }
+        .modifies_book());
+    }
+
+    #[test]
+    fn serde_roundtrip() {
+        let u = BookUpdate::Set {
+            side: Side::Buy,
+            price: Price::new(100),
+            qty: Qty::new(10),
+        };
+        let j = serde_json::to_string(&u).unwrap();
+        let back: BookUpdate = serde_json::from_str(&j).unwrap();
+        assert_eq!(u, back);
+    }
+}
