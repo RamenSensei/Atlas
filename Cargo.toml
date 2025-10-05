@@ -33,6 +33,7 @@ resolver = "2"
 members = [
     "crates/core-types",
     "crates/book-core",
+    "crates/market-data",
 ]
 
 # -----------------------------------------------------------------------------
@@ -69,43 +70,67 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # bincode: Rust-native compact binary format, used for the internal event
 # log and replay files. ~5–10× smaller than JSON and ~10× faster to decode.
+bincode = "1.3"
+
 # === Async runtime ===================================================
 # tokio is the dominant async runtime (IO, timers, scheduler).
 # "full" enables every feature (net, time, sync, macros, rt-multi-thread).
 # Production builds usually trim this; we keep "full" during development.
+tokio = { version = "1.47", features = ["full"] }
 # tokio-tungstenite: WebSocket client/server on top of tokio. Used for the
 # Coinbase WS feed. "native-tls" provides wss:// (TLS) support.
+tokio-tungstenite = { version = "0.27", features = ["native-tls"] }
 # futures: core async traits and utilities (Stream, Sink, StreamExt, ...).
+futures = "0.3"
 # async-trait: shim for `async fn` in traits. Stable Rust now supports
 # `async fn` in traits, but dyn-compat still needs this crate.
+async-trait = "0.1"
+
 # === Error handling ==================================================
 # thiserror: derives error enums in libraries via `#[derive(Error)]`.
 thiserror = "1.0"
 # anyhow: ergonomic boxed-error type for application code. Convention: use
 # thiserror in libraries and anyhow in binaries.
+anyhow = "1.0"
+
 # === Logging and observability =======================================
 # tracing: structured logging + distributed tracing, by the tokio team.
 # Stronger than the legacy `log` crate: spans, events, fields, sampling.
+tracing = "0.1"
 # tracing-subscriber: renders tracing events to stdout / file / jaeger.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+
 # === Data structures and utilities ===================================
 # parking_lot: faster Mutex / RwLock than std, identical API but no poison
 # wrapping (no Result around lock).
+parking_lot = "0.12"
 # crossbeam: lock-free / low-lock data structures (channels, queues,
 # SkipList). The matching engine hot path uses its ArrayQueue for SPSC.
+crossbeam = "0.8"
+crossbeam-channel = "0.5"
 # smallvec: stack-allocated small arrays that fall back to the heap on
 # overflow. Useful for "first N orders at a level" patterns.
+smallvec = { version = "1.13", features = ["serde"] }
 # ahash: 2–5× faster than std's default SipHash, but not HashDoS resistant;
 # only for trusted internal data.
+ahash = "0.8"
 # rust_decimal: arbitrary-precision decimal. Internal hot path uses i64
 # fixed-point; rust_decimal is the boundary type (Postgres NUMERIC,
 # Coinbase JSON "50000.12", etc.).
 rust_decimal = { version = "1.36", features = ["serde-with-str"] }
 # bytes: zero-copy byte buffers, almost mandatory for networking code.
+bytes = "1.7"
+
 # === Time ============================================================
 # chrono: timezone-aware datetime. Coinbase APIs use ISO-8601.
+chrono = { version = "0.4", features = ["serde"] }
 # `time` is the more modern alternative; Atlas-MARS sticks with chrono.
+
 # === Math and randomness =============================================
 # rand: RNG. Synthetic feed generators use SeedableRng for determinism.
+rand = "0.8"
+rand_chacha = "0.3"  # Deterministic PRNG, required by replay tests.
+
 # === Testing and benchmarking ========================================
 # criterion: best-in-class microbenchmark framework. Auto outlier
 # detection, HTML reports, cross-commit regression tracking. Dev-only.
