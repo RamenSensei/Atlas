@@ -139,3 +139,57 @@ impl MarketDataSource for SyntheticSource {
         VenueId::Synthetic
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn produces_expected_count() {
+        let cfg = SyntheticConfig {
+            total_events: Some(100),
+            seed: 1,
+            ..Default::default()
+        };
+        let mut src = SyntheticSource::new(cfg, Symbol::new("SYN").unwrap());
+        let mut n = 0;
+        while let Some(Ok(_)) = src.next_event().await {
+            n += 1;
+        }
+        assert_eq!(n, 100);
+    }
+
+    #[tokio::test]
+    async fn seq_monotonic() {
+        let cfg = SyntheticConfig {
+            total_events: Some(50),
+            seed: 1,
+            ..Default::default()
+        };
+        let mut src = SyntheticSource::new(cfg, Symbol::new("SYN").unwrap());
+        let mut last = 0;
+        while let Some(Ok(ev)) = src.next_event().await {
+            assert!(ev.seq > last);
+            last = ev.seq;
+        }
+    }
+
+    #[tokio::test]
+    async fn deterministic_replay_same_seed() {
+        let cfg1 = SyntheticConfig {
+            total_events: Some(20),
+            seed: 42,
+            ..Default::default()
+        };
+        let cfg2 = cfg1.clone();
+        let mut s1 = SyntheticSource::new(cfg1, Symbol::new("SYN").unwrap());
+        let mut s2 = SyntheticSource::new(cfg2, Symbol::new("SYN").unwrap());
+        for _ in 0..20 {
+            let a = s1.next_event().await.unwrap().unwrap();
+            let b = s2.next_event().await.unwrap().unwrap();
+            // Timestamps come from `now()` and may differ; compare the rest.
+            assert_eq!(a.seq, b.seq);
+            assert_eq!(a.kind, b.kind);
+        }
+    }
+}
