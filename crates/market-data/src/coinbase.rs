@@ -384,3 +384,63 @@ fn parse_levels(arr: &[[String; 2]]) -> Result<Vec<(Price, Qty)>, MarketDataErro
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_snapshot_levels() {
+        let arr = vec![
+            ["50000.10".to_string(), "1.5".to_string()],
+            ["50001.20".to_string(), "0.5".to_string()],
+        ];
+        let levels = parse_levels(&arr).unwrap();
+        assert_eq!(levels.len(), 2);
+        assert_eq!(levels[0].0.raw(), 5_000_010_000_000);
+        assert_eq!(levels[0].1.raw(), 150_000_000);
+    }
+
+    #[test]
+    fn parse_l2update_message() {
+        let json = r#"{
+            "type": "l2update",
+            "product_id": "BTC-USD",
+            "changes": [["buy", "50000.10", "0.5"], ["sell", "50100.20", "0.0"]]
+        }"#;
+        let msg: CoinbaseMessage = serde_json::from_str(json).unwrap();
+        match msg {
+            CoinbaseMessage::L2update {
+                product_id, changes, ..
+            } => {
+                assert_eq!(product_id, "BTC-USD");
+                assert_eq!(changes.len(), 2);
+            }
+            _ => panic!("wrong variant"),
+        }
+    }
+
+    #[test]
+    fn parse_snapshot_message() {
+        let json = r#"{
+            "type": "snapshot",
+            "product_id": "BTC-USD",
+            "bids": [["50000.00", "1.0"]],
+            "asks": [["50100.00", "2.0"]]
+        }"#;
+        let msg: CoinbaseMessage = serde_json::from_str(json).unwrap();
+        assert!(matches!(msg, CoinbaseMessage::Snapshot { .. }));
+    }
+
+    #[test]
+    fn parse_subscriptions_message() {
+        let json = r#"{"type":"subscriptions","channels":[]}"#;
+        let _msg: CoinbaseMessage = serde_json::from_str(json).unwrap();
+    }
+
+    #[test]
+    fn parse_heartbeat_message() {
+        let json = r#"{"type":"heartbeat","sequence":12345,"last_trade_id":99,"product_id":"BTC-USD","time":"2024-01-01T00:00:00Z"}"#;
+        let _msg: CoinbaseMessage = serde_json::from_str(json).unwrap();
+    }
+}
