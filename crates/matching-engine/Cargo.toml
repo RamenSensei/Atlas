@@ -1,0 +1,29 @@
+[package]
+# Price-time priority matching engine.
+# Order / Fill / ExecutionReport types, multiple order types (Limit / Market /
+# IOC / FOK / Post-only), self-trade prevention, event-driven output.
+
+name = "matching-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Price-time priority matching engine with order lifecycle events"
+
+[dependencies]
+core-types = { workspace = true }
+book-core = { workspace = true }
+
+serde = { workspace = true }
+thiserror = { workspace = true }
+smallvec = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
