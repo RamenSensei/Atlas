@@ -153,3 +153,42 @@ impl ExecutionReport {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sym() -> Symbol {
+        Symbol::new("BTC-USD").unwrap()
+    }
+
+    #[test]
+    fn accepted_report() {
+        let er = ExecutionReport::accepted(
+            OrderId::from_raw(1),
+            sym(),
+            Side::Buy,
+            Qty::new(10),
+            Timestamp::zero(),
+        );
+        assert_eq!(er.exec_type, ExecType::New);
+        assert_eq!(er.remaining, Qty::new(10));
+    }
+
+    #[test]
+    fn filled_report() {
+        let er = ExecutionReport::filled(
+            OrderId::from_raw(1),
+            sym(),
+            Side::Buy,
+            Qty::new(10),
+            Qty::new(10),
+            Price::new(100),
+            Qty::zero(),
+            true,
+            Timestamp::zero(),
+        );
+        assert_eq!(er.exec_type, ExecType::Fill);
+        assert!(er.remaining.is_zero());
+    }
+}
