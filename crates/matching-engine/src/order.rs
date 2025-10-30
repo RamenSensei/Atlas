@@ -121,3 +121,46 @@ impl OrderState {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_order(qty: i64) -> Order {
+        Order::new(
+            OrderId::from_raw(1),
+            ClientOrderId::new("c1").unwrap(),
+            Symbol::new("BTC-USD").unwrap(),
+            Side::Buy,
+            OrderType::Limit,
+            TimeInForce::Gtc,
+            Price::new(100),
+            Qty::new(qty),
+            Timestamp::from_nanos(0),
+        )
+    }
+
+    #[test]
+    fn new_order_has_zero_filled() {
+        let o = dummy_order(10);
+        assert_eq!(o.filled_qty, Qty::zero());
+        assert_eq!(o.remaining(), Qty::new(10));
+        assert_eq!(o.state, OrderState::New);
+        assert!(o.is_active());
+    }
+
+    #[test]
+    fn is_fully_filled() {
+        let mut o = dummy_order(10);
+        o.filled_qty = Qty::new(10);
+        assert!(o.is_fully_filled());
+    }
+
+    #[test]
+    fn terminal_states() {
+        assert!(OrderState::Filled.is_terminal());
+        assert!(OrderState::Canceled.is_terminal());
+        assert!(!OrderState::New.is_terminal());
+        assert!(!OrderState::PartiallyFilled.is_terminal());
+    }
+}
