@@ -1,0 +1,31 @@
+[package]
+# Pluggable pre-trade and post-trade risk rules.
+# Pre-trade checks gate orders before matching; post-trade tracks position /
+# PnL / intraday loss and trips a kill switch on breach.
+
+name = "risk-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Pluggable pre-trade and post-trade risk rules engine"
+
+[dependencies]
+core-types = { workspace = true }
+matching-engine = { workspace = true }
+
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+book-core = { workspace = true }
+matching-engine = { workspace = true }
