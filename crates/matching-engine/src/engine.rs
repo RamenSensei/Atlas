@@ -509,3 +509,241 @@ impl MatchingEngine {
         self.orders.insert(oid, order);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_types::{ClientOrderId, OrderType, TimeInForce};
+
+    fn sym() -> Symbol {
+        Symbol::new("BTC-USD").unwrap()
+    }
+
+    fn mk_order(
+        id: u64,
+        client: &str,
+        side: Side,
+        ot: OrderType,
+        price: i64,
+        qty: i64,
+    ) -> Order {
+        Order::new(
+            OrderId::from_raw(id),
+            ClientOrderId::new(client).unwrap(),
+            sym(),
+            side,
+            ot,
+            TimeInForce::Gtc,
+            Price::new(price),
+            Qty::new(qty),
+            Timestamp::from_nanos(id as i64),
+        )
+    }
+
+    #[test]
+    fn limit_buy_no_cross_rests() {
+        let mut me = MatchingEngine::new(sym());
+        let o = mk_order(1, "c1", Side::Buy, OrderType::Limit, 100, 10);
+        let fx = me.place_order(o).unwrap();
+        assert_eq!(fx.fills.len(), 0);
+        assert_eq!(fx.book_updates.len(), 1);
+        assert!(matches!(fx.book_updates[0], BookUpdate::Add { .. }));
+        assert_eq!(me.best_bid().unwrap().0, Price::new(100));
+        assert!(me.best_ask().is_none());
+    }
+
+    #[test]
+    fn cross_executes_fill() {
+        let mut me = MatchingEngine::new(sym());
+        let s = mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 5);
+        me.place_order(s).unwrap();
+        assert_eq!(me.best_ask().unwrap().0, Price::new(110));
+
+        let b = mk_order(2, "b1", Side::Buy, OrderType::Limit, 110, 5);
+        let fx = me.place_order(b).unwrap();
+
+        assert_eq!(fx.fills.len(), 1);
+        assert_eq!(fx.fills[0].qty, Qty::new(5));
+        assert_eq!(fx.fills[0].price, Price::new(110));
+        assert!(me.best_ask().is_none());
+    }
+
+    #[test]
+    fn partial_fill_rests_remainder() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 3))
+            .unwrap();
+        let fx = me
+            .place_order(mk_order(2, "b1", Side::Buy, OrderType::Limit, 110, 5))
+            .unwrap();
+
+        assert_eq!(fx.fills.len(), 1);
+        assert_eq!(fx.fills[0].qty, Qty::new(3));
+        assert!(me.best_ask().is_none());
+        assert_eq!(me.best_bid().unwrap().0, Price::new(110));
+    }
+
+    #[test]
+    fn price_time_priority() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 5))
+            .unwrap();
+        me.place_order(mk_order(2, "s2", Side::Sell, OrderType::Limit, 110, 5))
+            .unwrap();
+
+        let fx = me
+            .place_order(mk_order(3, "b1", Side::Buy, OrderType::Limit, 110, 5))
+            .unwrap();
+
+        assert_eq!(fx.fills.len(), 1);
+        assert_eq!(fx.fills[0].maker_order_id, OrderId::from_raw(1));
+    }
+
+    #[test]
+    fn price_priority_buy_walks_up() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 5))
+            .unwrap();
+        me.place_order(mk_order(2, "s2", Side::Sell, OrderType::Limit, 115, 5))
+            .unwrap();
+
+        let fx = me
+            .place_order(mk_order(3, "b1", Side::Buy, OrderType::Limit, 115, 8))
+            .unwrap();
+
+        assert_eq!(fx.fills.len(), 2);
+        assert_eq!(fx.fills[0].price, Price::new(110));
+        assert_eq!(fx.fills[0].qty, Qty::new(5));
+        assert_eq!(fx.fills[1].price, Price::new(115));
+        assert_eq!(fx.fills[1].qty, Qty::new(3));
+    }
+
+    #[test]
+    fn market_buy_consumes_until_empty() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 3))
+            .unwrap();
+        me.place_order(mk_order(2, "s2", Side::Sell, OrderType::Limit, 115, 2))
+            .unwrap();
+        let fx = me
+            .place_order(mk_order(3, "b1", Side::Buy, OrderType::Market, 0, 10))
+            .unwrap();
+        let total: i64 = fx.fills.iter().map(|f| f.qty.raw()).sum();
+        assert_eq!(total, 5);
+        let canceled = fx
+            .reports
+            .iter()
+            .any(|r| r.exec_type == ExecType::Canceled);
+        assert!(canceled);
+    }
+
+    #[test]
+    fn ioc_cancels_remainder() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 3))
+            .unwrap();
+
+        let mut ioc = mk_order(2, "b1", Side::Buy, OrderType::Ioc, 110, 10);
+        ioc.tif = TimeInForce::Ioc;
+        let fx = me.place_order(ioc).unwrap();
+        let filled: i64 = fx.fills.iter().map(|f| f.qty.raw()).sum();
+        assert_eq!(filled, 3);
+        assert!(me.best_bid().is_none());
+    }
+
+    #[test]
+    fn fok_all_or_nothing_rejects_when_insufficient() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 3))
+            .unwrap();
+
+        let mut fok = mk_order(2, "b1", Side::Buy, OrderType::Fok, 110, 10);
+        fok.tif = TimeInForce::Fok;
+        let fx = me.place_order(fok).unwrap();
+        assert!(fx.fills.is_empty());
+        assert!(fx
+            .reports
+            .iter()
+            .any(|r| r.exec_type == ExecType::Rejected));
+        assert_eq!(me.best_ask().unwrap().0, Price::new(110));
+    }
+
+    #[test]
+    fn post_only_rejects_if_would_cross() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 3))
+            .unwrap();
+        let po = mk_order(2, "b1", Side::Buy, OrderType::PostOnly, 115, 3);
+        let fx = me.place_order(po).unwrap();
+        assert!(fx
+            .reports
+            .iter()
+            .any(|r| r.exec_type == ExecType::Rejected
+                && r.reject_reason == Some(RejectReason::PostOnlyWouldCross)));
+    }
+
+    #[test]
+    fn cancel_removes_from_book() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "s1", Side::Sell, OrderType::Limit, 110, 5))
+            .unwrap();
+        assert!(me.best_ask().is_some());
+
+        let fx = me.cancel(OrderId::from_raw(1), Timestamp::zero()).unwrap();
+        assert!(fx
+            .reports
+            .iter()
+            .any(|r| r.exec_type == ExecType::Canceled));
+        assert!(me.best_ask().is_none());
+    }
+
+    #[test]
+    fn duplicate_client_id_rejected() {
+        let mut me = MatchingEngine::new(sym());
+        me.place_order(mk_order(1, "same", Side::Buy, OrderType::Limit, 100, 5))
+            .unwrap();
+        let fx = me
+            .place_order(mk_order(2, "same", Side::Buy, OrderType::Limit, 100, 5))
+            .unwrap();
+        assert!(fx
+            .reports
+            .iter()
+            .any(|r| r.reject_reason == Some(RejectReason::DuplicateClientOrderId)));
+    }
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn qty_conservation(
+            n_orders in 1usize..50,
+            seed in any::<u64>(),
+        ) {
+            use rand::SeedableRng;
+            use rand::Rng;
+            let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
+            let mut me = MatchingEngine::new(sym());
+
+            let mut total_placed: i64 = 0;
+            let mut total_filled_taker: i64 = 0;
+
+            for i in 1..=n_orders as u64 {
+                let side = if rng.gen_bool(0.5) { Side::Buy } else { Side::Sell };
+                let px = rng.gen_range(95..=105);
+                let q  = rng.gen_range(1..=10);
+                let ord = mk_order(i, &format!("c{i}"), side, OrderType::Limit, px, q);
+                total_placed += q;
+                let fx = me.place_order(ord).unwrap();
+                let this_taker_filled: i64 = fx.fills.iter().map(|f| f.qty.raw()).sum();
+                total_filled_taker += this_taker_filled;
+            }
+
+            // Total taker fills cannot exceed total placed quantity.
+            prop_assert!(total_filled_taker * 2 <= total_placed);
+            // The book must not be crossed after matching.
+            if let (Some((bid, _)), Some((ask, _))) = (me.best_bid(), me.best_ask()) {
+                prop_assert!(bid < ask, "crossed: bid={:?} ask={:?}", bid, ask);
+            }
+        }
+    }
+}
