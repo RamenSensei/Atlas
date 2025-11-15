@@ -1,0 +1,23 @@
+# =============================================================================
+# buf.gen.yaml — multi-language code generation
+# -----------------------------------------------------------------------------
+# `buf generate` invokes the plugins below to emit Rust / Go / Python code.
+# Output conventions:
+#   - Rust:   compiled directly via `tonic_build` in each crate's build.rs,
+#             so contributors do not need buf installed (buf is optional).
+#   - Go:     services/control-plane/internal/pb/atlas/v1
+#   - Python: ai/atlas_pb/v1
+# =============================================================================
+
+version: v2
+plugins:
+  - remote: buf.build/protocolbuffers/go
+    out: ../services/control-plane/internal/pb
+    opt:
+      - paths=source_relative
+  - remote: buf.build/grpc/go
+    out: ../services/control-plane/internal/pb
+    opt:
+      - paths=source_relative
+  - remote: buf.build/protocolbuffers/python
+    out: ../ai/atlas_pb

@@ -1,0 +1,27 @@
+# =============================================================================
+# buf.yaml — proto schema project configuration
+# -----------------------------------------------------------------------------
+# buf is the modern proto tooling:
+#   - replaces the protoc command line
+#   - enforces style lints (field naming, package name)
+#   - detects cross-version breaking changes
+#   - one-command codegen (buf generate)
+#
+# Usage:
+#   buf lint          # style checks
+#   buf breaking --against '.git#branch=main'  # compatibility check
+#   buf generate      # multi-language codegen per buf.gen.yaml
+# =============================================================================
+
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  except:
+    # RPC pagination and similar advanced lints are managed by hand.
+    - PACKAGE_VERSION_SUFFIX  # We use atlas.v1, not atlas.v1alpha1.
+breaking:
+  use:
+    - FILE
