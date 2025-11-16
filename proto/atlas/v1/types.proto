@@ -1,0 +1,202 @@
+// =============================================================================
+// proto/atlas/v1/types.proto — Atlas-MARS shared types
+// -----------------------------------------------------------------------------
+// Declares the proto messages shared across the Rust, Go, and Python stacks.
+// Naming follows buf.build / Google API Design Guide:
+//   - package = "<organization>.<service>.<version>"
+//   - fields use snake_case
+//   - messages use PascalCase
+//   - enum values use UPPER_SNAKE_CASE prefixed with the type name
+//
+// Why proto3 (not proto2):
+//   - All fields are optional by default (no `required`), reducing the risk
+//     of breaking schema evolution.
+//   - Default-value handling is uniform (no has_xxx accessors).
+//   - All modern frameworks (gRPC, Connect, buf) target proto3 first.
+//
+// Why v1:
+//   Once published, `v1.*` may only evolve in backward-compatible ways
+//   (add fields, never change tags). Breaking changes must move to a new
+//   `v2` package rather than mutating v1 in place.
+// =============================================================================
+
+syntax = "proto3";
+
+// package: namespace. Under prost in Rust this becomes the `atlas::v1` module.
+package atlas.v1;
+
+// option: language-specific generation rules (commented out; buf.gen.yaml
+// controls this in practice).
+// option go_package = "github.com/atlas-mars/proto/atlas/v1;atlasv1";
+
+// =============================================================================
+// Core enums
+// =============================================================================
+
+// Order side.
+enum Side {
+  // proto3 requires the first enum value to be 0; conventionally UNSPECIFIED.
+  SIDE_UNSPECIFIED = 0;
+  SIDE_BUY = 1;
+  SIDE_SELL = 2;
+}
+
+// Order type.
+enum OrderType {
+  ORDER_TYPE_UNSPECIFIED = 0;
+  ORDER_TYPE_LIMIT = 1;
+  ORDER_TYPE_MARKET = 2;
+  ORDER_TYPE_IOC = 3;
+  ORDER_TYPE_FOK = 4;
+  ORDER_TYPE_POST_ONLY = 5;
+  ORDER_TYPE_STOP_LIMIT = 6;
+  ORDER_TYPE_STOP_MARKET = 7;
+}
+
+// Time-in-force policy.
+enum TimeInForce {
+  TIME_IN_FORCE_UNSPECIFIED = 0;
+  TIME_IN_FORCE_GTC = 1;
+  TIME_IN_FORCE_DAY = 2;
+  TIME_IN_FORCE_IOC = 3;
+  TIME_IN_FORCE_FOK = 4;
+  TIME_IN_FORCE_GTD = 5;
+  TIME_IN_FORCE_OPG = 6;
+}
+
+// Execution type (order state transitions).
+enum ExecType {
+  EXEC_TYPE_UNSPECIFIED = 0;
+  EXEC_TYPE_NEW = 1;
+  EXEC_TYPE_PARTIAL_FILL = 2;
+  EXEC_TYPE_FILL = 3;
+  EXEC_TYPE_CANCELED = 4;
+  EXEC_TYPE_REPLACED = 5;
+  EXEC_TYPE_REJECTED = 6;
+  EXEC_TYPE_EXPIRED = 7;
+}
+
+// Risk-engine rejection reasons.
+enum RejectReason {
+  REJECT_REASON_UNSPECIFIED = 0;
+  REJECT_REASON_INVALID_TICK_SIZE = 1;
+  REJECT_REASON_QTY_TOO_SMALL = 2;
+  REJECT_REASON_QTY_TOO_LARGE = 3;
+  REJECT_REASON_PRICE_OUT_OF_BAND = 4;
+  REJECT_REASON_OVER_MAX_NOTIONAL = 5;
+  REJECT_REASON_OVER_MAX_POSITION = 6;
+  REJECT_REASON_DAILY_LOSS_EXCEEDED = 7;
+  REJECT_REASON_KILL_SWITCH_ACTIVE = 8;
+  REJECT_REASON_POST_ONLY_WOULD_CROSS = 9;
+  REJECT_REASON_SELF_TRADE_PREVENTED = 10;
+  REJECT_REASON_UNKNOWN_SYMBOL = 11;
+  REJECT_REASON_DUPLICATE_CLIENT_ORDER_ID = 12;
+  REJECT_REASON_INTERNAL_ERROR = 99;
+}
+
+// =============================================================================
+// Primitive types
+// =============================================================================
+
+// Price (fixed-point, scale = 8).
+//
+// Wire format is a string rather than int64. Rationale:
+//   - Preserves the user's input verbatim (audit-friendly, human-readable).
+//   - Cross-language safety: JavaScript and JSON cannot represent i64 safely.
+//   - Parsing cost is bounded (downstream parses to raw i64 once).
+//
+// scale = 8 is documented here; receivers validate against symbol metadata.
+message Price {
+  // Decimal price string, e.g. "50000.12345678" (scale = 8).
+  string value = 1;
+}
+
+// Quantity (fixed-point, scale = 8).
+message Qty {
+  // Decimal quantity string, e.g. "1.5" (scale = 8).
+  string value = 1;
+}
+
+// Trading pair.
+message Symbol {
+  // ASCII identifier, e.g. "BTC-USD".
+  string value = 1;
+}
+
+// Client-assigned order ID.
+message ClientOrderId {
+  string value = 1;
+}
+
+// Server-assigned order ID (64-bit Snowflake-like).
+message OrderId {
+  // uint64 rather than a string because OrderId is an opaque binary ID with
+  // no need for human parsing.
+  uint64 raw = 1;
+}
+
+// Timestamp in nanoseconds since the UNIX epoch.
+message Timestamp {
+  int64 nanos = 1;
+}
+
+// =============================================================================
+// Domain messages
+// =============================================================================
+
+// An order (mirrors `matching_engine::Order`).
+message Order {
+  OrderId id = 1;
+  ClientOrderId client_id = 2;
+  Symbol symbol = 3;
+  Side side = 4;
+  OrderType order_type = 5;
+  TimeInForce tif = 6;
+  Price price = 7;
+  Qty qty = 8;
+  Qty filled_qty = 9;
+  Timestamp created_at = 10;
+}
+
+// A single fill.
+message Fill {
+  uint64 trade_id = 1;
+  Symbol symbol = 2;
+  OrderId maker_order_id = 3;
+  OrderId taker_order_id = 4;
+  Side taker_side = 5;
+  Price price = 6;
+  Qty qty = 7;
+  Timestamp ts = 8;
+}
+
+// Order lifecycle report.
+message ExecutionReport {
+  ExecType exec_type = 1;
+  OrderId order_id = 2;
+  Symbol symbol = 3;
+  Side side = 4;
+  Qty cumulative_filled = 5;
+  Qty last_fill_qty = 6;
+  Price last_fill_price = 7;
+  Qty remaining = 8;
+  // Populated only when the order is rejected.
+  RejectReason reject_reason = 9;
+  Timestamp ts = 10;
+}
+
+// One level of the order book.
+message Level {
+  Price price = 1;
+  Qty qty = 2;
+}
+
+// Order book snapshot.
+message BookSnapshot {
+  Symbol symbol = 1;
+  repeated Level bids = 2;
+  repeated Level asks = 3;
+  // Monotonic sequence number.
+  uint64 seq = 4;
+  Timestamp ts = 5;
+}
