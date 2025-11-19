@@ -1,0 +1,111 @@
+// =============================================================================
+// proto/atlas/v1/control_plane.proto — Control plane gRPC service
+// -----------------------------------------------------------------------------
+// Defines the RPC surface between the Go control plane and the Rust market
+// kernel.
+//
+// Design principles:
+//   1. Each RPC is either request/response or request/server-stream.
+//   2. All fields evolve in a backward-compatible way: add new fields, never
+//      reuse tag numbers, never silently change semantics.
+//   3. All errors are reported via gRPC status codes. Business errors travel
+//      as Status.details, not as ad-hoc codes inside response bodies.
+// =============================================================================
+
+syntax = "proto3";
+package atlas.v1;
+
+import "atlas/v1/types.proto";
+
+// =============================================================================
+// ControlPlane service
+// -----------------------------------------------------------------------------
+// The public surface exposed to UIs, atlasctl, and external clients.
+// =============================================================================
+service ControlPlane {
+  // Submit an order.
+  rpc PlaceOrder(PlaceOrderRequest) returns (PlaceOrderResponse);
+
+  // Cancel an open order.
+  rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse);
+
+  // Subscribe to a symbol's order book (server-streaming).
+  rpc SubscribeBook(SubscribeBookRequest) returns (stream BookSnapshot);
+
+  // Subscribe to the fills stream.
+  rpc SubscribeFills(SubscribeFillsRequest) returns (stream Fill);
+
+  // Fetch the current state of an order.
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+
+  // Kill switch: administrative one-click halt.
+  rpc ToggleKillSwitch(ToggleKillSwitchRequest) returns (ToggleKillSwitchResponse);
+
+  // Liveness probe.
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+// =============================================================================
+// Requests and responses
+// =============================================================================
+
+message PlaceOrderRequest {
+  ClientOrderId client_id = 1;
+  Symbol symbol = 2;
+  Side side = 3;
+  OrderType order_type = 4;
+  TimeInForce tif = 5;
+  Price price = 6;
+  Qty qty = 7;
+}
+
+message PlaceOrderResponse {
+  // Server-assigned OrderID.
+  OrderId order_id = 1;
+  // First ExecutionReport (typically New or Rejected).
+  ExecutionReport initial_report = 2;
+}
+
+message CancelOrderRequest {
+  OrderId order_id = 1;
+  ClientOrderId client_id = 2;
+}
+
+message CancelOrderResponse {
+  ExecutionReport report = 1;
+}
+
+message SubscribeBookRequest {
+  Symbol symbol = 1;
+  // Maximum depth to push (top-N levels).
+  uint32 depth = 2;
+}
+
+message SubscribeFillsRequest {
+  // Empty = all symbols; otherwise filter.
+  repeated Symbol symbols = 1;
+}
+
+message GetOrderRequest {
+  OrderId order_id = 1;
+}
+
+message GetOrderResponse {
+  Order order = 1;
+}
+
+message ToggleKillSwitchRequest {
+  bool on = 1;
+  string actor = 2;
+}
+
+message ToggleKillSwitchResponse {
+  bool current = 1;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string status = 1;
+  string version = 2;
+}
