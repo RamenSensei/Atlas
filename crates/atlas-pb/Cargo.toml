@@ -1,0 +1,32 @@
+[package]
+# Compiles proto/*.proto via tonic_build in build.rs (output to $OUT_DIR),
+# then lib.rs includes the generated code and conversions.rs supplies
+# From / TryFrom impls between proto types and internal Rust types.
+
+name = "atlas-pb"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Atlas-MARS protobuf-generated Rust types + conversions"
+
+[dependencies]
+core-types = { workspace = true }
+matching-engine = { workspace = true }
+book-core = { workspace = true }
+
+tonic = "0.12"
+prost = "0.13"
+prost-types = "0.13"
+
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+tonic-build = "0.12"
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
