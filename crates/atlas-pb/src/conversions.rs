@@ -340,3 +340,80 @@ impl From<ExecutionReport> for pb::ExecutionReport {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn price_roundtrip() {
+        let p = Price::from_decimal("50000.12345678", Scale::new(8)).unwrap();
+        let pp: pb::Price = p.into();
+        let back: Price = pp.try_into().unwrap();
+        assert_eq!(p, back);
+    }
+
+    #[test]
+    fn qty_roundtrip() {
+        let q = Qty::from_decimal("1.5", Scale::new(8)).unwrap();
+        let pq: pb::Qty = q.into();
+        let back: Qty = pq.try_into().unwrap();
+        assert_eq!(q, back);
+    }
+
+    #[test]
+    fn symbol_roundtrip() {
+        let s = Symbol::new("BTC-USD").unwrap();
+        let ps: pb::Symbol = s.into();
+        let back: Symbol = ps.try_into().unwrap();
+        assert_eq!(s, back);
+    }
+
+    #[test]
+    fn side_roundtrip() {
+        for s in [Side::Buy, Side::Sell] {
+            let pb_side: pb::Side = s.into();
+            let back: Side = pb_side.try_into().unwrap();
+            assert_eq!(s, back);
+        }
+    }
+
+    #[test]
+    fn order_roundtrip() {
+        let o = Order::new(
+            OrderId::from_raw(42),
+            ClientOrderId::new("c-42").unwrap(),
+            Symbol::new("BTC-USD").unwrap(),
+            Side::Buy,
+            OrderType::Limit,
+            TimeInForce::Gtc,
+            Price::from_decimal("100.0", Scale::new(8)).unwrap(),
+            Qty::from_decimal("5.0", Scale::new(8)).unwrap(),
+            Timestamp::from_nanos(1_234_567_890),
+        );
+        let po: pb::Order = o.clone().into();
+        let back: Order = po.try_into().unwrap();
+        assert_eq!(o.id, back.id);
+        assert_eq!(o.client_id, back.client_id);
+        assert_eq!(o.symbol, back.symbol);
+        assert_eq!(o.side, back.side);
+        assert_eq!(o.qty, back.qty);
+        assert_eq!(o.price, back.price);
+    }
+
+    #[test]
+    fn fill_one_way() {
+        let f = Fill {
+            trade_id: 99,
+            symbol: Symbol::new("BTC-USD").unwrap(),
+            maker_order_id: OrderId::from_raw(1),
+            taker_order_id: OrderId::from_raw(2),
+            taker_side: Side::Buy,
+            price: Price::from_decimal("100.0", Scale::new(8)).unwrap(),
+            qty: Qty::from_decimal("5.0", Scale::new(8)).unwrap(),
+            ts: Timestamp::from_nanos(123),
+        };
+        let pf: pb::Fill = f.into();
+        assert_eq!(pf.trade_id, 99);
+    }
+}
