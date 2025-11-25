@@ -1,0 +1,26 @@
+[package]
+# FIX 4.4 TagValue subset: only the trading hot-path messages, enough for an
+# end-to-end demo without the weight of a full FIX engine.
+
+name = "fix-lite"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "FIX 4.4 TagValue subset with session state machine"
+
+[dependencies]
+core-types = { workspace = true }
+
+serde = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
+matching-engine = { workspace = true }
+book-core = { workspace = true }
