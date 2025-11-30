@@ -201,3 +201,98 @@ fn find_field_start(bytes: &[u8], tag: u32) -> Option<usize> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build_msg() -> RawMessage {
+        let mut m = RawMessage::new();
+        m.set(tag::BEGIN_STRING, "FIX.4.4")
+            .set(tag::MSG_TYPE, tag::MSG_NEW_ORDER_SINGLE)
+            .set(tag::SENDER_COMP_ID, "CLIENT")
+            .set(tag::TARGET_COMP_ID, "ATLAS")
+            .set(tag::MSG_SEQ_NUM, "1")
+            .set(tag::SENDING_TIME, "20240101-12:00:00.000")
+            .set(tag::CL_ORD_ID, "abc")
+            .set(tag::SYMBOL, "BTC-USD")
+            .set(tag::SIDE, "1")
+            .set(tag::ORDER_QTY, "10")
+            .set(tag::ORD_TYPE, "2")
+            .set(tag::PRICE, "50000.00")
+            .set(tag::TIME_IN_FORCE, "1");
+        m
+    }
+
+    #[test]
+    fn encode_decode_roundtrip() {
+        let m = build_msg();
+        let bytes = encode_raw(&m).unwrap();
+        assert!(bytes.starts_with(b"8=FIX.4.4"));
+        assert_eq!(bytes.last().copied(), Some(SOH));
+
+        let back = decode_raw(&bytes).unwrap();
+        // BodyLength + Checksum auto-populated.
+        assert!(back.get(tag::BODY_LENGTH).is_some());
+        assert!(back.get(tag::CHECKSUM).is_some());
+
+        // Business fields preserved.
+        assert_eq!(back.get(tag::CL_ORD_ID), Some("abc"));
+        assert_eq!(back.get(tag::SYMBOL), Some("BTC-USD"));
+        assert_eq!(back.get(tag::PRICE), Some("50000.00"));
+    }
+
+    #[test]
+    fn checksum_validation() {
+        let mut bytes = encode_raw(&build_msg()).unwrap();
+        // Mutate the last checksum byte.
+        let pos = find_field_start(&bytes, tag::CHECKSUM).unwrap();
+        // bytes[pos..] = "10=NNN\x01"
+        bytes[pos + 3] ^= 0x01;
+        let r = decode_raw(&bytes);
+        assert!(matches!(r, Err(FixError::BadChecksum { .. })));
+    }
+
+    #[test]
+    fn missing_begin_string() {
+        let mut m = RawMessage::new();
+        m.set(tag::MSG_TYPE, "D");
+        assert!(matches!(encode_raw(&m), Err(FixError::MissingTag(_))));
+    }
+
+    #[test]
+    fn decode_rejects_truncated() {
+        let r = decode_raw(b"8=FIX.4.4");
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn body_length_mismatch_detected() {
+        // Construct a message with a deliberately wrong BodyLength.
+        let mut m = build_msg();
+        let mut bytes = encode_raw(&m).unwrap();
+        let pos = find_field_start(&bytes, tag::BODY_LENGTH).unwrap();
+        let _ = &mut m; // unused
+
+        // Replace the BodyLength value with "999".
+        let val_start = pos + b"9=".len();
+        let soh_at = val_start
+            + bytes[val_start..]
+                .iter()
+                .position(|b| *b == SOH)
+                .unwrap();
+        let new_val = b"999";
+        let mut new_bytes = Vec::new();
+        new_bytes.extend_from_slice(&bytes[..val_start]);
+        new_bytes.extend_from_slice(new_val);
+        new_bytes.extend_from_slice(&bytes[soh_at..]);
+        bytes = new_bytes;
+
+        let r = decode_raw(&bytes);
+        // BodyLength is now wrong (which also invalidates the checksum).
+        assert!(matches!(
+            r,
+            Err(FixError::BadBodyLength { .. }) | Err(FixError::BadChecksum { .. })
+        ));
+    }
+}
