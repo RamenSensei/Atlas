@@ -437,3 +437,88 @@ fn sending_time_now() -> String {
     let now = chrono::Utc::now();
     now.format("%Y%m%d-%H:%M:%S%.3f").to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nos() -> FixMessage {
+        FixMessage::NewOrderSingle {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 42,
+            cl_ord_id: ClientOrderId::new("abc-123").unwrap(),
+            symbol: Symbol::new("BTC-USD").unwrap(),
+            side: Side::Buy,
+            qty: Qty::from_decimal("1.5", Scale::new(8)).unwrap(),
+            ord_type: OrderType::Limit,
+            price: Price::from_decimal("50000.12", Scale::new(8)).unwrap(),
+            tif: TimeInForce::Gtc,
+        }
+    }
+
+    #[test]
+    fn new_order_roundtrip() {
+        let m = nos();
+        let bytes = m.encode().unwrap();
+        let back = FixMessage::decode(&bytes).unwrap();
+        assert_eq!(m, back);
+    }
+
+    #[test]
+    fn logon_roundtrip() {
+        let m = FixMessage::Logon {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 1,
+            heart_bt_int: 30,
+        };
+        let bytes = m.encode().unwrap();
+        let back = FixMessage::decode(&bytes).unwrap();
+        assert_eq!(m, back);
+    }
+
+    #[test]
+    fn heartbeat_with_test_req_id() {
+        let m = FixMessage::Heartbeat {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 5,
+            test_req_id: Some("ping-1".into()),
+        };
+        let bytes = m.encode().unwrap();
+        let back = FixMessage::decode(&bytes).unwrap();
+        assert_eq!(m, back);
+    }
+
+    #[test]
+    fn logout_with_text() {
+        let m = FixMessage::Logout {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 99,
+            text: Some("end of day".into()),
+        };
+        let bytes = m.encode().unwrap();
+        let back = FixMessage::decode(&bytes).unwrap();
+        assert_eq!(m, back);
+    }
+
+    #[test]
+    fn bytes_look_like_fix_protocol() {
+        // Replace SOH with '|' for human inspection.
+        let m = nos();
+        let bytes = m.encode().unwrap();
+        let pretty: String = bytes
+            .iter()
+            .map(|b| if *b == 0x01 { '|' } else { *b as char })
+            .collect();
+        assert!(pretty.starts_with("8=FIX.4.4|9="));
+        assert!(pretty.contains("|35=D|"));
+        assert!(pretty.contains("|11=abc-123|"));
+        assert!(pretty.contains("|55=BTC-USD|"));
+        assert!(pretty.ends_with("|"));
+        // Trailing 10= field.
+        assert!(pretty.contains("|10="));
+    }
+}

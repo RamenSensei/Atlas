@@ -277,3 +277,107 @@ fn inbound_seq(m: &FixMessage) -> u64 {
         | FixMessage::ExecutionReport { seq, .. } => *seq,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logon_state_machine_client_side() {
+        let mut s = FixSession::new("CLIENT", "ATLAS", 30);
+        assert_eq!(s.state(), SessionState::Disconnected);
+
+        let logon = s.send_logon().unwrap();
+        assert!(matches!(logon, FixMessage::Logon { .. }));
+        assert_eq!(s.state(), SessionState::LogonSent);
+
+        // Simulate peer's Logon response.
+        let resp = FixMessage::Logon {
+            sender: "ATLAS".into(),
+            target: "CLIENT".into(),
+            seq: 1,
+            heart_bt_int: 30,
+        };
+        let action = s.on_inbound(&resp).unwrap();
+        assert_eq!(action, SessionAction::None);
+        assert_eq!(s.state(), SessionState::Active);
+    }
+
+    #[test]
+    fn logon_state_machine_server_side() {
+        let mut s = FixSession::new("ATLAS", "CLIENT", 30);
+        // Server side: peer Logon → reply Logon + Active.
+        let inbound = FixMessage::Logon {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 1,
+            heart_bt_int: 30,
+        };
+        let action = s.on_inbound(&inbound).unwrap();
+        match action {
+            SessionAction::Send(FixMessage::Logon { .. }) => {}
+            other => panic!("expected Logon, got {other:?}"),
+        }
+        assert_eq!(s.state(), SessionState::Active);
+    }
+
+    #[test]
+    fn seq_gap_triggers_resend() {
+        let mut s = FixSession::new("CLIENT", "ATLAS", 30);
+        s.send_logon().unwrap();
+        // Peer first replies Logon (seq=1).
+        s.on_inbound(&FixMessage::Logon {
+            sender: "ATLAS".into(),
+            target: "CLIENT".into(),
+            seq: 1,
+            heart_bt_int: 30,
+        })
+        .unwrap();
+
+        // Then jumps to seq=5 (missing 2, 3, 4).
+        let hb = FixMessage::Heartbeat {
+            sender: "ATLAS".into(),
+            target: "CLIENT".into(),
+            seq: 5,
+            test_req_id: None,
+        };
+        let action = s.on_inbound(&hb).unwrap();
+        assert_eq!(
+            action,
+            SessionAction::ResendRequest { begin: 2, end: 4 }
+        );
+    }
+
+    #[test]
+    fn logout_closes() {
+        let mut s = FixSession::new("ATLAS", "CLIENT", 30);
+        s.on_inbound(&FixMessage::Logon {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 1,
+            heart_bt_int: 30,
+        })
+        .unwrap();
+        assert_eq!(s.state(), SessionState::Active);
+
+        let logout_in = FixMessage::Logout {
+            sender: "CLIENT".into(),
+            target: "ATLAS".into(),
+            seq: 2,
+            text: None,
+        };
+        let action = s.on_inbound(&logout_in).unwrap();
+        match action {
+            SessionAction::Send(FixMessage::Logout { .. }) => {}
+            other => panic!("expected Logout reply, got {other:?}"),
+        }
+        assert_eq!(s.state(), SessionState::Closed);
+    }
+
+    #[test]
+    fn cannot_logon_twice() {
+        let mut s = FixSession::new("CLIENT", "ATLAS", 30);
+        s.send_logon().unwrap();
+        assert!(s.send_logon().is_err());
+    }
+}
