@@ -38,6 +38,7 @@ members = [
     "crates/risk-engine",
     "crates/replay-engine",
     "crates/fix-lite",
+    "crates/atlas-pb",
 ]
 
 # -----------------------------------------------------------------------------
