@@ -251,3 +251,110 @@ fn crc32_compute(data: &[u8]) -> u32 {
     }
     !crc
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event::{DomainEvent, EventEnvelope};
+    use core_types::Timestamp;
+
+    fn mk_event(seq: u64) -> EventEnvelope {
+        EventEnvelope::root(
+            seq,
+            Timestamp::from_nanos(seq as i64),
+            DomainEvent::SystemStarted {
+                version: format!("v{seq}"),
+            },
+        )
+    }
+
+    #[test]
+    fn memory_log_append_read() {
+        let mut log = MemoryEventLog::new();
+        log.append(&mk_event(1)).unwrap();
+        log.append(&mk_event(2)).unwrap();
+        assert_eq!(log.len(), 2);
+        let all = log.read_all().unwrap();
+        assert_eq!(all[0].seq, 1);
+        assert_eq!(all[1].seq, 2);
+    }
+
+    #[test]
+    fn memory_log_rejects_non_monotonic() {
+        let mut log = MemoryEventLog::new();
+        log.append(&mk_event(2)).unwrap();
+        let err = log.append(&mk_event(1)).unwrap_err();
+        assert!(matches!(err, ReplayError::SeqGap { .. }));
+    }
+
+    #[test]
+    fn file_log_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.log");
+
+        {
+            let mut log = FileEventLog::open(&path).unwrap();
+            for i in 1..=10 {
+                log.append(&mk_event(i)).unwrap();
+            }
+            log.sync().unwrap();
+            assert_eq!(log.len(), 10);
+        }
+
+        {
+            let log = FileEventLog::open(&path).unwrap();
+            assert_eq!(log.len(), 10);
+            let events = log.read_all().unwrap();
+            for (i, ev) in events.iter().enumerate() {
+                assert_eq!(ev.seq, (i + 1) as u64);
+            }
+        }
+    }
+
+    #[test]
+    fn file_log_corruption_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.log");
+
+        let mut log = FileEventLog::open(&path).unwrap();
+        log.append(&mk_event(1)).unwrap();
+        log.sync().unwrap();
+        drop(log);
+
+        // Flip the last byte to corrupt the CRC.
+        let mut bytes = std::fs::read(&path).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xFF;
+        std::fs::write(&path, bytes).unwrap();
+
+        // open() scans the file and surfaces the CRC failure there.
+        let r = FileEventLog::open(&path);
+        assert!(matches!(r, Err(ReplayError::Corrupted(_))));
+    }
+
+    #[test]
+    fn crc32_known_value() {
+        // CRC32("abc") = 0x352441C2 (IEEE 802.3)
+        assert_eq!(crc32_compute(b"abc"), 0x3524_41C2);
+    }
+
+    #[test]
+    fn file_log_seq_monotonicity_across_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.log");
+
+        {
+            let mut log = FileEventLog::open(&path).unwrap();
+            log.append(&mk_event(1)).unwrap();
+            log.append(&mk_event(2)).unwrap();
+            log.sync().unwrap();
+        }
+
+        // Reopen — should recover last_seq = 2.
+        let mut log = FileEventLog::open(&path).unwrap();
+        let err = log.append(&mk_event(2));
+        assert!(matches!(err, Err(ReplayError::SeqGap { .. })));
+        // seq 3 is fine.
+        log.append(&mk_event(3)).unwrap();
+    }
+}

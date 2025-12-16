@@ -216,3 +216,133 @@ pub struct ReplayStats {
     /// Final book checksum (must match across identical inputs).
     pub final_book_checksum: u64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_types::{
+        ClientOrderId, OrderId, OrderType, Price, Qty, Side, Symbol, TimeInForce, Timestamp,
+    };
+    use matching_engine::Order;
+    use risk_engine::rules::MaxOrderQty;
+
+    fn sym() -> Symbol {
+        Symbol::new("BTC-USD").unwrap()
+    }
+
+    fn order_event(seq: u64, id: u64, side: Side, price: i64, qty: i64) -> EventEnvelope {
+        EventEnvelope::root(
+            seq,
+            Timestamp::from_nanos(seq as i64 * 1_000_000),
+            DomainEvent::OrderPlaced(Box::new(Order::new(
+                OrderId::from_raw(id),
+                ClientOrderId::new(&format!("c{id}")).unwrap(),
+                sym(),
+                side,
+                OrderType::Limit,
+                TimeInForce::Gtc,
+                Price::new(price),
+                Qty::new(qty),
+                Timestamp::from_nanos(seq as i64 * 1_000_000),
+            ))),
+        )
+    }
+
+    fn fresh_driver() -> ReplayDriver {
+        let mut risk = RiskEngine::new();
+        risk.register(Box::new(MaxOrderQty {
+            max_qty: Qty::new(1000),
+        }))
+        .unwrap();
+        ReplayDriver::new(sym(), risk, ReplayMode::Deterministic)
+    }
+
+    #[test]
+    fn replay_basic() {
+        let events = vec![
+            order_event(1, 1, Side::Sell, 110, 5),
+            order_event(2, 2, Side::Buy, 110, 5),
+        ];
+        let mut d = fresh_driver();
+        d.run(&events).unwrap();
+        assert_eq!(d.stats().fills, 1);
+    }
+
+    #[test]
+    fn replay_determinism() {
+        let events: Vec<_> = (1u64..=50)
+            .map(|i| {
+                let side = if i % 2 == 0 { Side::Buy } else { Side::Sell };
+                order_event(i, i, side, 100 + (i as i64 % 5), 1 + (i as i64 % 3))
+            })
+            .collect();
+
+        let mut d1 = fresh_driver();
+        d1.run(&events).unwrap();
+        let s1 = d1.stats();
+
+        let mut d2 = fresh_driver();
+        d2.run(&events).unwrap();
+        let s2 = d2.stats();
+
+        assert_eq!(s1, s2, "non-deterministic replay!");
+    }
+
+    #[test]
+    fn replay_market_tick_updates_snapshot() {
+        use book_core::BookUpdate;
+        use market_data::{MarketEvent, MarketEventKind, VenueId};
+
+        let me = MarketEvent {
+            symbol: sym(),
+            seq: 1,
+            venue_ts: Timestamp::zero(),
+            local_ts: Timestamp::zero(),
+            venue: VenueId::Synthetic,
+            kind: MarketEventKind::Book(BookUpdate::Set {
+                side: Side::Buy,
+                price: Price::new(100),
+                qty: Qty::new(10),
+            }),
+        };
+
+        let env = EventEnvelope::root(
+            1,
+            Timestamp::zero(),
+            DomainEvent::MarketTick(Box::new(me)),
+        );
+
+        let mut d = fresh_driver();
+        d.run(&[env]).unwrap();
+        assert_eq!(
+            d.book.best_bid(),
+            Some((Price::new(100), Qty::new(10)))
+        );
+        // RiskContext.markets should also have been updated.
+        assert_eq!(
+            d.ctx.market(&sym()).best_bid,
+            Some(Price::new(100))
+        );
+    }
+
+    #[test]
+    fn kill_switch_event_blocks_subsequent_orders() {
+        let events = vec![
+            order_event(1, 1, Side::Sell, 110, 5),
+            EventEnvelope::root(
+                2,
+                Timestamp::from_nanos(2_000_000),
+                DomainEvent::KillSwitchToggled {
+                    on: true,
+                    actor: "admin".into(),
+                },
+            ),
+            order_event(3, 2, Side::Buy, 110, 5), // should be rejected
+        ];
+        let mut d = fresh_driver();
+        d.risk.register(Box::new(risk_engine::rules::KillSwitch)).unwrap();
+        d.run(&events).unwrap();
+        assert_eq!(d.stats().rejected, 1);
+        assert_eq!(d.stats().fills, 0);
+    }
+}
