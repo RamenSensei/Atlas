@@ -1,12 +1,22 @@
 # Atlas-MARS
 
-Market Architecture for Research & Simulation. Work-in-progress polyglot
-trading platform: Rust hot path, Go control plane, Python research layer.
+> Polyglot trading platform: Rust hot path, Go control plane, Python research.
 
-## Status
+Atlas-MARS is a research and engineering testbed for electronic-market
+infrastructure. The hot path is Rust for predictable latency; the control
+plane is Go; the research layer is Python.
 
-Very early. Workspace skeleton, no functionality yet.
+## Repository layout
+
+```
+crates/      Rust workspace
+services/    Standalone binaries
+ai/          Python research layer
+proto/       Protobuf contracts
+docs/        Architecture overview + ADRs
+deploy/      Docker compose, Prometheus, Grafana
+```
 
 ## License
 
-Dual MIT / Apache-2.0.
+Licensed under either of MIT or Apache-2.0 at your option.
