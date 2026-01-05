@@ -39,6 +39,7 @@ members = [
     "crates/replay-engine",
     "crates/fix-lite",
     "crates/atlas-pb",
+    "services/order-gateway",
 ]
 
 # -----------------------------------------------------------------------------

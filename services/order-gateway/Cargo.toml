@@ -1,0 +1,38 @@
+[package]
+# Rust gRPC server exposing the ControlPlane service.
+# Composes risk-engine + matching-engine + book-core into a standalone binary.
+
+name = "order-gateway"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Rust gRPC server: ControlPlane impl over risk+match+book"
+
+[[bin]]
+name = "order-gateway"
+path = "src/main.rs"
+
+[dependencies]
+core-types = { workspace = true }
+book-core = { workspace = true }
+matching-engine = { workspace = true }
+risk-engine = { workspace = true }
+atlas-pb = { workspace = true }
+observability = { workspace = true }
+persistence = { workspace = true }
+
+tokio = { workspace = true }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tonic = "0.12"
+prost = "0.13"
+futures = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+clap = { version = "4.5", features = ["derive"] }
