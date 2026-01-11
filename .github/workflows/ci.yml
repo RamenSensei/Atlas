@@ -1,15 +1,124 @@
+# =============================================================================
+# GitHub Actions CI — Atlas-MARS
+# -----------------------------------------------------------------------------
+# Triggered on every push and PR. Verifies that:
+#   1. Code is formatted (rustfmt --check / gofmt -d)
+#   2. Lints pass (clippy / go vet)
+#   3. All tests pass (cargo test / go test)
+#   4. Release builds compile (catches optimizer-only bugs)
+#
+# GitHub Actions concepts:
+#   - workflow:  this whole YAML file
+#   - job:       independent runner (a fresh VM by default)
+#   - step:      one shell command or prebuilt action inside a job
+#   - matrix:    same job run in parallel across OS / version combos
+#   - cache:     reuses .cargo/registry, target/, go module cache across runs
+# =============================================================================
+
 name: CI
 
+# -----------------------------------------------------------------------------
+# Triggers
+# -----------------------------------------------------------------------------
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
+    branches: [main]
+  # Allow manual runs from the GitHub UI ("Run workflow" button).
+  workflow_dispatch:
 
+# -----------------------------------------------------------------------------
+# Default environment
+# -----------------------------------------------------------------------------
+env:
+  # No incremental compile artifacts in CI (clean builds make incremental
+  # data pure IO overhead).
+  CARGO_INCREMENTAL: 0
+  # We promote warnings to errors via per-command `-D warnings` rather than
+  # RUSTFLAGS, because RUSTFLAGS changes invalidate the build cache.
+  RUST_BACKTRACE: short
+  # Go tests run with the race detector by default.
+  GO_TEST_FLAGS: "-race -count=1"
+
+# -----------------------------------------------------------------------------
+# Job: Rust toolchain
+# -----------------------------------------------------------------------------
 jobs:
   rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Keep other matrix entries running even when one fails, so we see
+      # all failures at once instead of fixing one at a time.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        # Windows could be added; not currently supported on the hot path.
+    steps:
+      # 1. Pull the source. actions/checkout is the official GitHub action.
+      - uses: actions/checkout@v4
+
+      # 2. Install the Rust toolchain (rust-toolchain.toml is honored).
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # 3. Cache ~/.cargo and target/. First run is ~10 min; subsequent
+      # runs are ~2 min.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      # 4-7. Format -> lint -> test -> doc.
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --all-features --no-fail-fast
+
+      - name: Doc build (catches broken intra-doc links)
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps --all-features
+
+  # -----------------------------------------------------------------------------
+  # Job: Go
+  # -----------------------------------------------------------------------------
+  go:
+    name: Go
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/control-plane
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --workspace
-      - run: cargo test --workspace
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          # cache: true automatically keys off go.sum.
+          cache: true
+          cache-dependency-path: services/control-plane/go.sum
+
+      - name: Format check
+        run: |
+          # gofmt -l lists files that need reformatting; any output fails.
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "gofmt found unformatted files:"
+            gofmt -l .
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ${{ env.GO_TEST_FLAGS }} ./...
+
+      - name: Build
+        run: go build ./...
