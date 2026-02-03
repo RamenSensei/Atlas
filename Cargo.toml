@@ -40,6 +40,8 @@ members = [
     "crates/fix-lite",
     "crates/atlas-pb",
     "services/order-gateway",
+    "crates/observability",
+    "crates/persistence",
 ]
 
 # -----------------------------------------------------------------------------
