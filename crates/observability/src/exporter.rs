@@ -69,3 +69,49 @@ pub async fn serve_metrics(addr: SocketAddr) -> Result<(), ObservabilityError> {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metrics::{ORDERS_PLACED_TOTAL, ORDER_LATENCY_SECONDS};
+
+    #[tokio::test]
+    async fn metrics_endpoint_returns_prom_format() {
+        // Touch a couple of metrics.
+        ORDERS_PLACED_TOTAL
+            .with_label_values(&["TEST-USD", "buy"])
+            .inc_by(3);
+        ORDER_LATENCY_SECONDS
+            .with_label_values(&["TEST-USD"])
+            .observe(0.000_5);
+
+        // Spin up an ephemeral server.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = metrics_router();
+        let handle = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        // Give the server a moment to bind.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+        let body = reqwest::get(format!("http://{addr}/metrics"))
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+
+        // Metric names should appear.
+        assert!(
+            body.contains("atlas_orders_placed_total"),
+            "missing metric in body:\n{body}"
+        );
+        assert!(body.contains("atlas_order_latency_seconds"));
+        // Histogram bucket row.
+        assert!(body.contains("le=\"0.0005\"") || body.contains("le=\"0.001\""));
+
+        handle.abort();
+    }
+}
