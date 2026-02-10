@@ -1,0 +1,44 @@
+[package]
+# Postgres for audit/transactional data (orders, rejections, kill-switch
+# history) via sqlx; ClickHouse for time-series fills via a hand-rolled
+# reqwest client over the HTTP text protocol to avoid heavier deps.
+# AuditStore + FillTimeSeriesStore traits allow mock / in-memory impls.
+
+name = "persistence"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Postgres audit storage + ClickHouse time-series storage"
+
+[dependencies]
+core-types = { workspace = true }
+matching-engine = { workspace = true }
+
+# No "macros" feature: avoids requiring DATABASE_URL at compile time;
+# we use the runtime `sqlx::query` API instead.
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio-rustls",
+    "postgres",
+    "uuid",
+    "time",
+    "json",
+    "chrono",
+] }
+
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+async-trait = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
