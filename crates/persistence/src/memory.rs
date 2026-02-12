@@ -115,3 +115,60 @@ impl FillTimeSeriesStore for InMemoryFillTs {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::traits::{AuditEvent, AuditEventType};
+    use core_types::Timestamp;
+
+    fn ev(seq: u64) -> AuditEvent {
+        AuditEvent {
+            event_seq: seq,
+            event_type: AuditEventType::OrderPlaced,
+            occurred_at: Timestamp::from_nanos(seq as i64 * 1_000),
+            order_id: OrderId::from_raw(seq),
+            client_id: None,
+            symbol: None,
+            side: None,
+            payload: serde_json::json!({"seq": seq}),
+        }
+    }
+
+    #[tokio::test]
+    async fn in_memory_write_and_query() {
+        let store = InMemoryAudit::new();
+        store.write_event(ev(1)).await.unwrap();
+        store.write_event(ev(2)).await.unwrap();
+        let hist = store.fetch_order_history(OrderId::from_raw(1)).await.unwrap();
+        assert_eq!(hist.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn in_memory_kill_switch_history() {
+        let store = InMemoryAudit::new();
+        store.write_kill_switch(true, "admin", Some("test")).await.unwrap();
+        store.write_kill_switch(false, "admin", None).await.unwrap();
+        let h = store.kill_history();
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0], (true, "admin".to_string(), Some("test".to_string())));
+        assert_eq!(h[1], (false, "admin".to_string(), None));
+    }
+
+    #[tokio::test]
+    async fn in_memory_fill_batch() {
+        let store = InMemoryFillTs::new();
+        let fr = FillRecord {
+            trade_id: 1,
+            symbol: "BTC-USD".into(),
+            maker_order_id: 100,
+            taker_order_id: 200,
+            taker_side: "buy".into(),
+            price_raw: 100_000,
+            qty_raw: 50,
+            ts_nanos: 123,
+        };
+        store.write_batch(&[fr.clone(), fr]).await.unwrap();
+        assert_eq!(store.snapshot().len(), 2);
+    }
+}
