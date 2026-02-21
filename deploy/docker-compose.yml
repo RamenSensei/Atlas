@@ -1,0 +1,178 @@
+# =============================================================================
+# docker-compose.yml — Atlas-MARS infrastructure one-command launcher
+# -----------------------------------------------------------------------------
+# Uses docker compose v2 syntax. Declares every external dependency the
+# project needs as a container. `make compose-up` starts the local
+# environment; CI uses the same file to start test infrastructure, so dev
+# and CI environments stay aligned.
+#
+# Key concepts:
+#   - image:       the source image (local cache or remote registry)
+#   - ports:       container -> host port mapping (host:container). In
+#                  production these are usually internal-only with a
+#                  reverse proxy in front; published here for local
+#                  development convenience.
+#   - volumes:     persistence paths. Named volumes are Docker-managed;
+#                  bind mounts use host paths.
+#   - environment: container env vars. Postgres uses these for password
+#                  and DB name.
+#   - depends_on:  startup ordering (not readiness). Use healthcheck +
+#                  service_started/healthy for real readiness gating.
+#   - healthcheck: periodic check that a container is healthy.
+# =============================================================================
+
+# The `version:` field is deprecated in compose v2; left out to use the
+# latest compose-spec semantics.
+
+# -----------------------------------------------------------------------------
+# Top-level `services` block: container declarations
+# -----------------------------------------------------------------------------
+services:
+
+  # ===========================================================================
+  # Postgres — OLTP state (config, users, audit log, model registry)
+  # ===========================================================================
+  # Postgres is the de-facto open-source RDBMS, widely used in finance
+  # (Coinbase, Citadel, ...). Atlas-MARS uses it for low-volume, transactional
+  # data that benefits from foreign keys and ACID.
+  postgres:
+    image: postgres:16-alpine
+    # The alpine variant ships ~50 MB (vs ~400 MB for the Debian image),
+    # starting faster and using fewer resources. Production may prefer the
+    # Debian image for richer debugging tooling.
+    container_name: atlas-postgres
+    # 5432 -> 5432. Switch to 5433:5432 if your host already runs Postgres.
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: atlas_dev_password   # Local dev only; production uses secrets.
+      POSTGRES_DB: atlas
+      # Tuning note: disabling fsync gives 5-10x throughput but corrupts on
+      # power loss. Acceptable for dev; never for production.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      # Named volume persists across container restarts.
+      - postgres_data:/var/lib/postgresql/data
+      # Optional init scripts (run once on first DB initialization).
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # pg_isready ships with Postgres.
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped  # Auto-restart on crash unless explicitly stopped.
+
+  # ===========================================================================
+  # ClickHouse — OLAP time-series (market events, fills, latency histograms)
+  # ===========================================================================
+  # ClickHouse is Yandex's open-source column-oriented OLAP database, built
+  # for append-heavy workloads. Market data at 100k+ ticks/sec and queries
+  # like "BTC-USD price distribution over the past hour" are ClickHouse's
+  # sweet spot — 100-1000x faster than Postgres on these shapes.
+  #
+  # In Atlas-MARS:
+  #   - High-frequency event streams (100k+/sec) -> ClickHouse
+  #   - Post-trade fills, PnL time series      -> ClickHouse
+  #   - Transactional state (users, orders, config) -> Postgres
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: atlas-clickhouse
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native TCP interface (faster, preferred by clients)
+    environment:
+      CLICKHOUSE_DB: atlas
+      CLICKHOUSE_USER: atlas
+      CLICKHOUSE_PASSWORD: atlas_dev_password
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    # ClickHouse requires a large host `ulimit -n`; otherwise startup fails.
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ===========================================================================
+  # Prometheus — metric collection and time-series storage
+  # ===========================================================================
+  # Prometheus is the CNCF metrics system; pull-based: it scrapes /metrics
+  # endpoints. Atlas-MARS's Go control plane exposes /metrics; Prometheus
+  # scrapes them into its TSDB and Grafana visualizes the result.
+  #
+  # Metric primitives:
+  #   - Counter:   monotonically increasing (total orders)
+  #   - Gauge:     up and down (current position)
+  #   - Histogram: latency distribution (p50/p99/p999 from histograms)
+  #   - Summary:   like histogram but client-side quantiles (precise but
+  #                hard to aggregate across instances)
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    container_name: atlas-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      # Mount the local prometheus.yml into the container at the standard path.
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'  # 15 days is fine for local dev.
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'  # Enables POST /-/reload for hot reload.
+    restart: unless-stopped
+
+  # ===========================================================================
+  # Grafana — metric visualization
+  # ===========================================================================
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: atlas-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      # Disable forced password change (local dev convenience).
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      # Auto-load dashboards.
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+    restart: unless-stopped
+
+# -----------------------------------------------------------------------------
+# Volumes
+# -----------------------------------------------------------------------------
+# Lifetime is managed by Docker. `docker compose down -v` removes them;
+# `down` without `-v` keeps them — a common surprise after "I thought I
+# cleaned that up."
+volumes:
+  postgres_data:
+  clickhouse_data:
+  prometheus_data:
+  grafana_data:
+
+# -----------------------------------------------------------------------------
+# Networks
+# -----------------------------------------------------------------------------
+# Compose creates a default bridge network named after the project; services
+# resolve each other by name. For example, Grafana reaches Prometheus at
+# http://prometheus:9090. We rely on the default and do not declare one
+# explicitly.
+# -----------------------------------------------------------------------------
