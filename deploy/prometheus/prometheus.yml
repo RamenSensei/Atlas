@@ -1,0 +1,58 @@
+# =============================================================================
+# Prometheus config — Atlas-MARS
+# -----------------------------------------------------------------------------
+# Prometheus uses a pull model: it periodically scrapes each target's
+# /metrics endpoint and stores the result in its TSDB.
+#
+# Top-level YAML structure:
+#   global:         global scrape interval and timeout
+#   alerting:       Alertmanager connection (not enabled here)
+#   rule_files:     alert / recording rules (not enabled here)
+#   scrape_configs: list of scrape jobs
+# =============================================================================
+
+global:
+  scrape_interval: 15s      # Default 15s. HFT monitoring is typically 5-10s.
+  evaluation_interval: 15s  # Alert/recording rule evaluation interval.
+  # external_labels identify this Prometheus instance (used in federation
+  # or remote_write to disambiguate sources).
+  external_labels:
+    cluster: atlas-mars-local
+    env: dev
+
+# -----------------------------------------------------------------------------
+# scrape_configs: each job is a group of homogeneous targets
+# -----------------------------------------------------------------------------
+scrape_configs:
+
+  # Prometheus self-monitoring — almost always enabled.
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Atlas-MARS Go control plane.
+  - job_name: atlas-control-plane
+    metrics_path: /metrics
+    static_configs:
+      # The Prometheus container reaches the host via host.docker.internal
+      # (built in on Docker Desktop; supported by compose v2 on Linux too).
+      - targets: ['host.docker.internal:9091']
+        labels:
+          service: control-plane
+
+  # Atlas-MARS Rust order-gateway.
+  - job_name: atlas-order-gateway
+    metrics_path: /metrics
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['host.docker.internal:9092']
+        labels:
+          service: order-gateway
+
+  # Future: Rust market kernel metrics endpoint.
+  - job_name: atlas-market-kernel
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:9093']
+        labels:
+          service: market-kernel
