@@ -1,0 +1,115 @@
+{
+  "_comments": "Atlas-MARS order gateway dashboard. Provisioned automatically by Grafana on docker-compose startup.",
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Orders Placed (rate / 5m)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        { "expr": "sum(rate(atlas_orders_placed_total[5m]))", "legendFormat": "rate" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" } }
+    },
+    {
+      "type": "stat",
+      "title": "Fills (rate / 5m)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        { "expr": "sum(rate(atlas_fills_total[5m]))", "legendFormat": "rate" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" } }
+    },
+    {
+      "type": "stat",
+      "title": "Rejects (rate / 5m)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        { "expr": "sum(rate(atlas_orders_rejected_total[5m]))", "legendFormat": "rate" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" } }
+    },
+    {
+      "type": "stat",
+      "title": "Kill Switch Active?",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        { "expr": "max(atlas_kill_switch_active)", "legendFormat": "kill" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "OFF", "color": "green" } } },
+            { "type": "value", "options": { "1": { "text": "ON", "color": "red" } } }
+          ]
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Order Latency Quantiles (us)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "1e6 * histogram_quantile(0.50, sum(rate(atlas_order_latency_seconds_bucket[1m])) by (le))", "legendFormat": "p50" },
+        { "expr": "1e6 * histogram_quantile(0.95, sum(rate(atlas_order_latency_seconds_bucket[1m])) by (le))", "legendFormat": "p95" },
+        { "expr": "1e6 * histogram_quantile(0.99, sum(rate(atlas_order_latency_seconds_bucket[1m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "µs" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Orders by Side",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (side) (rate(atlas_orders_placed_total[1m]))", "legendFormat": "{{side}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Best Bid / Best Ask (raw)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "atlas_book_best_bid_raw", "legendFormat": "bid {{symbol}}" },
+        { "expr": "atlas_book_best_ask_raw", "legendFormat": "ask {{symbol}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Book Levels (bid vs ask)",
+      "datasource": { "type": "prometheus", "uid": "atlas-prom" },
+      "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "atlas_book_level_count", "legendFormat": "{{side}} {{symbol}}" }
+      ]
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["atlas-mars"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Atlas-MARS Order Gateway",
+  "uid": "atlas-gw",
+  "version": 1
+}

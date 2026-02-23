@@ -1,0 +1,18 @@
+# =============================================================================
+# Grafana datasource auto-provisioning
+# -----------------------------------------------------------------------------
+# On startup Grafana scans /etc/grafana/provisioning/datasources/*.yaml and
+# registers each datasource in its DB — no UI clicks required.
+# =============================================================================
+
+apiVersion: 1
+
+datasources:
+  - name: atlas-prom
+    uid: atlas-prom
+    type: prometheus
+    # The Prometheus container name resolves on the compose network.
+    url: http://prometheus:9090
+    access: proxy
+    isDefault: true
+    editable: false
