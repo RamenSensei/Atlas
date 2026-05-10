@@ -42,6 +42,8 @@ members = [
     "services/order-gateway",
     "crates/observability",
     "crates/persistence",
+    "crates/amm-sim",
+    "crates/latency-model",
 ]
 
 # -----------------------------------------------------------------------------
