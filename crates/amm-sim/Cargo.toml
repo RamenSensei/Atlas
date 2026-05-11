@@ -1,0 +1,25 @@
+[package]
+# AMM simulator for the Web3 extension:
+#   - Uniswap V2 constant-product (x * y = k)
+#   - Simplified tick-based Uniswap V3 concentrated liquidity
+#   - LP position tracking + impermanent loss
+#   - L1 / L2 adaptive gas cost model
+#   - Slippage / price-impact estimation
+
+name = "amm-sim"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Uniswap V2/V3-style AMM simulator with LP tracking, IL, gas, slippage"
+
+[dependencies]
+core-types = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+pretty_assertions = { workspace = true }
