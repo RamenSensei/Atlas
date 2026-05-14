@@ -195,3 +195,99 @@ impl<M> DelayedChannel<M> {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_distribution_samples_constant() {
+        let mut m = LatencyModel::new(LatencyDistribution::Constant { nanos: 100_000 }, 42);
+        for _ in 0..10 {
+            assert_eq!(m.next_delay_ns(), 100_000);
+        }
+    }
+
+    #[test]
+    fn gaussian_centered_on_mean() {
+        let mut m = LatencyModel::new(
+            LatencyDistribution::Gaussian { mean_ns: 1_000_000.0, std_ns: 100_000.0 },
+            42,
+        );
+        let mut sum: u128 = 0;
+        let n = 1000;
+        for _ in 0..n {
+            sum += m.next_delay_ns() as u128;
+        }
+        let mean = sum / n as u128;
+        // Expect ~1_000_000 with 5% tolerance.
+        assert!(mean > 950_000 && mean < 1_050_000, "got mean={mean}");
+    }
+
+    #[test]
+    fn pareto_has_heavy_tail() {
+        let mut m = LatencyModel::new(
+            LatencyDistribution::Pareto { x_min_ns: 100_000.0, alpha: 1.5 },
+            42,
+        );
+        let mut max_seen = 0u64;
+        for _ in 0..1000 {
+            max_seen = max_seen.max(m.next_delay_ns());
+        }
+        // Should produce outliers > 10 * x_min.
+        assert!(max_seen > 1_000_000);
+    }
+
+    #[test]
+    fn empirical_cdf_samples_from_list() {
+        let dist = LatencyDistribution::EmpiricalCdf {
+            percentile_values: vec![100, 200, 500, 1000],
+        };
+        let mut m = LatencyModel::new(dist, 42);
+        for _ in 0..50 {
+            let v = m.next_delay_ns();
+            assert!([100u64, 200, 500, 1000].contains(&v));
+        }
+    }
+
+    #[test]
+    fn deterministic_with_same_seed() {
+        let dist = LatencyDistribution::Gaussian { mean_ns: 1_000_000.0, std_ns: 100_000.0 };
+        let mut a = LatencyModel::new(dist.clone(), 42);
+        let mut b = LatencyModel::new(dist, 42);
+        for _ in 0..100 {
+            assert_eq!(a.next_delay_ns(), b.next_delay_ns());
+        }
+    }
+
+    #[test]
+    fn delayed_channel_basic_flow() {
+        let model = LatencyModel::new(LatencyDistribution::Constant { nanos: 100 }, 0);
+        let mut ch: DelayedChannel<&str> = DelayedChannel::new(model);
+        ch.send_at(0, "msg1");
+        ch.send_at(50, "msg2");
+        // current=99: nothing ready (msg1 deliver_at=100, msg2 deliver_at=150)
+        assert!(ch.drain_ready(99).is_empty());
+        // current=100: only msg1
+        let r1 = ch.drain_ready(100);
+        assert_eq!(r1.len(), 1);
+        assert_eq!(r1[0].1, "msg1");
+        // current=200: msg2 is ready
+        let r2 = ch.drain_ready(200);
+        assert_eq!(r2.len(), 1);
+        assert_eq!(r2[0].1, "msg2");
+    }
+
+    #[test]
+    fn delayed_channel_fifo_within_same_time() {
+        let model = LatencyModel::new(LatencyDistribution::Constant { nanos: 10 }, 0);
+        let mut ch: DelayedChannel<i32> = DelayedChannel::new(model);
+        ch.send_at(0, 1);
+        ch.send_at(0, 2);
+        ch.send_at(0, 3);
+        let r = ch.drain_ready(100);
+        // Same send time -> FIFO order.
+        let payloads: Vec<i32> = r.into_iter().map(|(_, p)| p).collect();
+        assert_eq!(payloads, vec![1, 2, 3]);
+    }
+}
