@@ -214,3 +214,87 @@ impl ConcentratedLiquidityPool {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tick_to_price_sanity() {
+        // tick = 0 -> price = 1
+        assert!((Tick(0).price() - 1.0).abs() < 1e-9);
+        // tick = 23028 -> price ≈ 10 (since ln(10)/ln(1.0001) ≈ 23030)
+        let p = Tick(23028).price();
+        assert!((p - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn pool_creation_valid_range() {
+        let r = TickRange::new(-100, 100).unwrap();
+        let p = ConcentratedLiquidityPool::create(r, 1.0, 1_000_000.0, 30).unwrap();
+        assert_eq!(p.price(), 1.0);
+        assert!(p.virtual_x() > 0.0);
+        assert!(p.virtual_y() > 0.0);
+    }
+
+    #[test]
+    fn invalid_range_rejected() {
+        assert!(TickRange::new(100, 50).is_err());
+        assert!(TickRange::new(50, 50).is_err());
+    }
+
+    #[test]
+    fn swap_x_to_y_decreases_price() {
+        let r = TickRange::new(-1000, 1000).unwrap();
+        let mut p = ConcentratedLiquidityPool::create(r, 1.0, 1_000_000.0, 30).unwrap();
+        let price_before = p.price();
+        let dy = p.swap_x_to_y(1000.0).unwrap();
+        assert!(dy > 0.0);
+        assert!(p.price() < price_before);
+    }
+
+    #[test]
+    fn swap_y_to_x_increases_price() {
+        let r = TickRange::new(-1000, 1000).unwrap();
+        let mut p = ConcentratedLiquidityPool::create(r, 1.0, 1_000_000.0, 30).unwrap();
+        let price_before = p.price();
+        let dx = p.swap_y_to_x(1000.0).unwrap();
+        assert!(dx > 0.0);
+        assert!(p.price() > price_before);
+    }
+
+    #[test]
+    fn concentrated_swap_consistency_within_range() {
+        // For equal `L` and price, small in-range swaps depend only on `L`
+        // and current price, not on the range bounds.
+        let narrow = TickRange::new(-50, 50).unwrap();
+        let wide = TickRange::new(-5000, 5000).unwrap();
+        let mut p_narrow = ConcentratedLiquidityPool::create(narrow, 1.0, 100_000.0, 0).unwrap();
+        let mut p_wide = ConcentratedLiquidityPool::create(wide, 1.0, 100_000.0, 0).unwrap();
+        // Small `dx`: stays inside `narrow`.
+        let dy_narrow = p_narrow.swap_x_to_y(10.0).unwrap();
+        let dy_wide = p_wide.swap_x_to_y(10.0).unwrap();
+        assert!((dy_narrow - dy_wide).abs() < 1e-6, "dy_narrow={dy_narrow} dy_wide={dy_wide}");
+    }
+
+    #[test]
+    fn concentrated_capital_efficiency_via_virtual_reserves() {
+        // Capital efficiency in V3: for the same `L`, a narrower range
+        // requires smaller `virtual_y` (less actual capital).
+        let narrow = TickRange::new(-100, 100).unwrap();
+        let wide = TickRange::new(-10000, 10000).unwrap();
+        let p_n = ConcentratedLiquidityPool::create(narrow, 1.0, 1000.0, 0).unwrap();
+        let p_w = ConcentratedLiquidityPool::create(wide, 1.0, 1000.0, 0).unwrap();
+        assert!(p_n.virtual_y() < p_w.virtual_y());
+        assert!(p_n.virtual_x() < p_w.virtual_x());
+    }
+
+    #[test]
+    fn swap_runs_out_of_range() {
+        // Narrow range + large swap pushes price past the lower tick.
+        let r = TickRange::new(-10, 10).unwrap();
+        let mut p = ConcentratedLiquidityPool::create(r, 1.0, 100.0, 30).unwrap();
+        let r = p.swap_x_to_y(10_000.0);
+        assert!(matches!(r, Err(AmmError::InsufficientLiquidity { .. })));
+    }
+}

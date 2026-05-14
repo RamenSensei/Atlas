@@ -139,3 +139,42 @@ pub enum SwapComplexity {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l1_swap_cost_around_25_usd() {
+        let est = GasEstimator::new(GasConfig::ethereum_typical());
+        let cost = est.estimate_swap_usd(SwapComplexity::SimpleSwap);
+        // 150k * 32 gwei * 3500 USD/ETH ≈ $16.8.
+        assert!(cost > 5.0 && cost < 100.0, "L1 cost was {cost}");
+    }
+
+    #[test]
+    fn l2_swap_much_cheaper() {
+        let l1 = GasEstimator::new(GasConfig::ethereum_typical())
+            .estimate_swap_usd(SwapComplexity::SimpleSwap);
+        let l2 = GasEstimator::new(GasConfig::l2_typical())
+            .estimate_swap_usd(SwapComplexity::SimpleSwap);
+        assert!(l2 < l1 / 50.0, "L2 should be 50x+ cheaper");
+    }
+
+    #[test]
+    fn solana_is_cheapest() {
+        let mut cfg = GasConfig::ethereum_typical();
+        cfg.chain = ChainId::Solana;
+        let est = GasEstimator::new(cfg);
+        let cost = est.estimate_swap_usd(SwapComplexity::SimpleSwap);
+        assert!(cost < 0.01);
+    }
+
+    #[test]
+    fn flash_loan_costs_more() {
+        let est = GasEstimator::new(GasConfig::ethereum_typical());
+        let s = est.estimate_swap_usd(SwapComplexity::SimpleSwap);
+        let f = est.estimate_swap_usd(SwapComplexity::FlashLoan);
+        assert!(f > s);
+    }
+}

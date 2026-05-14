@@ -107,3 +107,59 @@ pub fn impermanent_loss_pct(price_ratio: f64) -> f64 {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn il_zero_when_price_unchanged() {
+        assert!((impermanent_loss_pct(1.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn il_symmetric_under_reciprocal() {
+        // IL(2.0) == IL(0.5)
+        let il_up = impermanent_loss_pct(2.0);
+        let il_down = impermanent_loss_pct(0.5);
+        assert!((il_up - il_down).abs() < 1e-9);
+    }
+
+    #[test]
+    fn il_2x_price_approx_minus_5_7_pct() {
+        let il = impermanent_loss_pct(2.0);
+        // Literature: r=2 -> IL ~ -5.72%
+        assert!((il + 0.0572).abs() < 0.001);
+    }
+
+    #[test]
+    fn il_4x_price_approx_minus_20_pct() {
+        let il = impermanent_loss_pct(4.0);
+        // Literature: r=4 -> IL ~ -20%
+        assert!((il + 0.20).abs() < 0.001);
+    }
+
+    #[test]
+    fn lp_position_in_pool_no_price_change_no_loss() {
+        let (mut pool, shares) = ConstantProductPool::create(1_000, 4_000, 0).unwrap();
+        let entry_price = pool.mid_price_q64();
+        let pos = LpPosition::new(shares, entry_price, 1_000, 4_000);
+        // No swap, no IL.
+        let il = pos.impermanent_loss_pct(&pool);
+        assert!(il.abs() < 0.01);
+    }
+
+    #[test]
+    fn lp_position_after_swap_has_il() {
+        // Zero-fee pool to isolate IL.
+        let (mut pool, shares) = ConstantProductPool::create(1_000_000, 4_000_000, 0).unwrap();
+        let entry_price = pool.mid_price_q64();
+        let pos = LpPosition::new(shares, entry_price, 1_000_000, 4_000_000);
+        // Push 100k X to move price meaningfully.
+        let _ = pool.swap_x_to_y(100_000, 0).unwrap();
+        let il = pos.impermanent_loss_pct(&pool);
+        assert!(il < 0.0);
+        // But not catastrophic.
+        assert!(il > -0.5);
+    }
+}

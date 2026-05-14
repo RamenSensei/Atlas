@@ -352,3 +352,106 @@ fn calc_price_impact_bps(before: u64, after: u64) -> i64 {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn pool_creation() {
+        let (p, shares) = ConstantProductPool::create(1_000, 4_000, 30).unwrap();
+        assert_eq!(p.reserve_x, 1_000);
+        assert_eq!(p.reserve_y, 4_000);
+        // shares = sqrt(1000 * 4000) = sqrt(4_000_000) = 2000
+        assert_eq!(shares, 2_000);
+        assert_eq!(p.total_shares, 2_000);
+    }
+
+    #[test]
+    fn k_invariant_increases_on_swap() {
+        // Fees should grow `k`, benefiting LPs.
+        let (mut p, _) = ConstantProductPool::create(1_000, 4_000, 30).unwrap();
+        let k_before = p.k();
+        p.swap_x_to_y(100, 0).unwrap();
+        let k_after = p.k();
+        assert!(k_after > k_before);
+    }
+
+    #[test]
+    fn swap_changes_price_impact_positive() {
+        let (mut p, _) = ConstantProductPool::create(10_000, 40_000, 30).unwrap();
+        // Large buy of Y reduces Y reserve, so mid (`y/x`) decreases.
+        let r = p.swap_x_to_y(1_000, 0).unwrap();
+        assert!(r.amount_out > 0);
+        assert!(r.price_impact_bps != 0);
+        assert!(r.mid_after_q64 < r.mid_before_q64);
+    }
+
+    #[test]
+    fn slippage_protection() {
+        let (mut p, _) = ConstantProductPool::create(1_000, 4_000, 30).unwrap();
+        // Demand a min_out well above anything achievable.
+        let r = p.swap_x_to_y(100, 1_000_000);
+        assert!(matches!(r, Err(AmmError::SlippageExceeded { .. })));
+    }
+
+    #[test]
+    fn liquidity_add_remove_roundtrip() {
+        let (mut p, initial_shares) = ConstantProductPool::create(1_000, 4_000, 30).unwrap();
+        // Add at the same ratio: dx/x = dy/y = 0.5, total shares should grow by 50%.
+        let new_shares = p.add_liquidity(500, 2_000).unwrap();
+        assert!(new_shares > 0);
+        // Immediately remove the same shares.
+        let (dx, dy) = p.remove_liquidity(new_shares).unwrap();
+        // Round-trip should approximately preserve the deposit.
+        assert!((dx - 500).abs() <= 2);
+        assert!((dy - 2_000).abs() <= 2);
+        assert_eq!(p.total_shares, initial_shares);
+    }
+
+    #[test]
+    fn cannot_drain_full_reserve() {
+        let (mut p, _) = ConstantProductPool::create(1_000, 4_000, 30).unwrap();
+        // Draining the entire Y reserve is impossible: amount_out asymptotically
+        // approaches but never reaches `reserve_y`.
+        let r = p.swap_x_to_y(10_000_000_000, 0).unwrap();
+        assert!(r.amount_out < p.reserve_y + r.amount_out);
+    }
+
+    proptest! {
+        /// Invariant: `k` is non-decreasing across swaps (because of fees).
+        #[test]
+        fn k_never_decreases(
+            initial_x in 100_i128..1_000_000,
+            initial_y in 100_i128..1_000_000,
+            swap_amt in 1_i128..50_000,
+        ) {
+            let (mut p, _) = ConstantProductPool::create(initial_x, initial_y, 30).unwrap();
+            let k_before = p.k();
+            // Skip cases where amount exceeds reserve_y.
+            if let Ok(_r) = p.swap_x_to_y(swap_amt, 0) {
+                let k_after = p.k();
+                prop_assert!(k_after >= k_before);
+            }
+        }
+
+        /// Invariant: add followed by removing the same shares preserves price.
+        #[test]
+        fn add_then_remove_keeps_price_invariant(
+            initial_x in 1_000_i128..100_000,
+            initial_y in 1_000_i128..100_000,
+        ) {
+            let (mut p, _) = ConstantProductPool::create(initial_x, initial_y, 30).unwrap();
+            let mid_before = p.mid_price_q64();
+            let dx = initial_x / 10;
+            let dy = initial_y / 10;
+            let shares = p.add_liquidity(dx, dy).unwrap();
+            let _ = p.remove_liquidity(shares).unwrap();
+            let mid_after = p.mid_price_q64();
+            // Mid should be virtually unchanged.
+            let diff_bps = ((mid_after as i128 - mid_before as i128).abs() * 10_000) / mid_before.max(1) as i128;
+            prop_assert!(diff_bps < 100); // < 1% drift due to rounding
+        }
+    }
+}
