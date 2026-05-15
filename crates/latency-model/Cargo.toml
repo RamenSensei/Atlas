@@ -1,0 +1,22 @@
+[package]
+# Latency distribution sampling + deterministic delay injection so backtests
+# reflect realistic network/venue latency instead of a 0-latency idealization.
+
+name = "latency-model"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+description = "Latency distribution sampling + deterministic delay injection for simulation"
+
+[dependencies]
+core-types = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
