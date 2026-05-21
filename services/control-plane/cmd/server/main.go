@@ -1,10 +1,17 @@
 // Command server runs the Atlas-MARS control plane.
 //
-// It connects to the Rust order-gateway over gRPC and exposes REST,
-// Prometheus metrics, and pprof endpoints. HTTP requests are forwarded
-// to the gateway; shutdown closes both the HTTP listener and the gRPC
-// connection gracefully.
-
+// It is the single origin the web UI talks to. It:
+//
+//   - connects to the Rust order-gateway over gRPC (trading hot path),
+//   - HTTP-proxies /api/v1/{amm,web3,games,copilot,rag}/... to the Python
+//     ai-gateway,
+//   - serves the static UI bundle from --ui-dist as an SPA fallback,
+//   - exposes Prometheus metrics, pprof, and a few synthetic admin endpoints
+//     (system info, replay log listing, metrics summary, risk rules).
+//
+// The control plane stays up even when the order-gateway is unreachable;
+// trading endpoints then return 503 while the AI / Web3 / committee plane
+// remains usable.
 package main
 
 import (
@@ -18,11 +25,14 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/atlas-mars/control-plane/internal/api"
 	"github.com/atlas-mars/control-plane/internal/gateway"
+	"github.com/atlas-mars/control-plane/internal/middleware"
+	"github.com/atlas-mars/control-plane/internal/proxy"
 )
 
 var (
@@ -33,6 +43,15 @@ var (
 func main() {
 	addr := flag.String("addr", ":9091", "HTTP listen address")
 	gwAddr := flag.String("gateway", "127.0.0.1:50051", "Rust order-gateway gRPC address")
+	aiURL := flag.String("ai-gateway-url", "http://127.0.0.1:9095",
+		"Python ai-gateway base URL")
+	uiDist := flag.String("ui-dist", "./ui/dist",
+		"Directory containing the built UI bundle to serve as fallback")
+	corsOrigins := flag.String("cors-allowed-origins",
+		"http://localhost:5173,http://localhost:9091",
+		"Comma-separated list of allowed CORS origins, or * to allow all")
+	metricsURL := flag.String("metrics-url", "",
+		"Optional Prometheus metrics endpoint (e.g. http://127.0.0.1:9092/metrics)")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
@@ -40,15 +59,15 @@ func main() {
 	}))
 	slog.SetDefault(logger)
 
-	slog.Info("Atlas-MARS control plane (Phase 4) starting",
+	slog.Info("Atlas-MARS control plane starting",
 		"version", version, "buildTime", buildTime,
 		"addr", *addr, "gateway", *gwAddr,
+		"ai_gateway", *aiURL, "ui_dist", *uiDist,
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Signal handling.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
@@ -57,51 +76,39 @@ func main() {
 		cancel()
 	}()
 
-	// Dial the Rust gateway.
+	// Dial the Rust gateway. The control plane stays up even if the gateway
+	// is unreachable so the UI and AI / Web3 endpoints remain usable in a
+	// degraded mode (trading endpoints return 503 until the gateway is
+	// back).
+	var gw *gateway.Client
 	gwCtx, gwCancel := context.WithTimeout(ctx, 5*time.Second)
-	gw, err := gateway.Dial(gwCtx, *gwAddr)
+	gwDialed, err := gateway.Dial(gwCtx, *gwAddr)
 	gwCancel()
 	if err != nil {
-		slog.Error("gateway dial failed", "error", err)
-		os.Exit(1)
+		slog.Warn("gateway dial failed; continuing in degraded mode",
+			"error", err, "gateway", *gwAddr)
+	} else {
+		gw = gwDialed
+		defer gw.Close()
 	}
-	defer gw.Close()
 
-	handlers := &api.Handlers{GW: gw}
+	ai := proxy.NewAIGateway(*aiURL)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", handlers.HealthHandler)
-	mux.HandleFunc("/metrics", metricsHandler)
-	mux.HandleFunc("/api/v1/orders", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			handlers.PlaceOrderHandler(w, r)
-			return
-		}
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-	})
-	mux.HandleFunc("/api/v1/orders/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			handlers.CancelOrderHandler(w, r)
-			return
-		}
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-	})
-	mux.HandleFunc("/api/v1/kill-switch", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		handlers.KillSwitchHandler(w, r)
-	})
-	mux.HandleFunc("/api/v1/book/snapshot", handlers.BookSnapshotHandler)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintf(w, "Atlas-MARS control plane (version=%s)\n", version)
-	})
-	mux.Handle("/debug/pprof/", http.DefaultServeMux)
+	handlers := &api.Handlers{
+		GW:         gw,
+		AI:         ai,
+		Version:    version,
+		MetricsURL: *metricsURL,
+	}
+
+	mux := buildMux(handlers, *uiDist)
+
+	corsList := splitAndTrim(*corsOrigins)
+	wrapped := withLogging(middleware.CORS(corsList, mux))
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           withLogging(mux),
+		Handler:           wrapped,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -132,6 +139,80 @@ func main() {
 		}
 	}
 	slog.Info("control-plane exited cleanly")
+}
+
+// buildMux constructs the HTTP route table. Extracted to a helper for tests.
+func buildMux(handlers *api.Handlers, uiDist string) *http.ServeMux {
+	mux := http.NewServeMux()
+
+	// Health and metadata.
+	mux.HandleFunc("/healthz", handlers.HealthHandler)
+	mux.HandleFunc("/metrics", metricsHandler)
+	mux.HandleFunc("/api/v1/system/info", handlers.SystemInfoHandler)
+
+	// Trading (existing).
+	mux.HandleFunc("/api/v1/orders", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			handlers.PlaceOrderHandler(w, r)
+			return
+		}
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	})
+	mux.HandleFunc("/api/v1/orders/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			handlers.CancelOrderHandler(w, r)
+			return
+		}
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	})
+	mux.HandleFunc("/api/v1/kill-switch", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		handlers.KillSwitchHandler(w, r)
+	})
+	mux.HandleFunc("/api/v1/book/snapshot", handlers.BookSnapshotHandler)
+
+	// AI / Web3 / games / copilot / rag — proxy to ai-gateway.
+	aiProxy := handlers.AIProxyHandler("/api/v1")
+	mux.HandleFunc("/api/v1/amm/", aiProxy)
+	mux.HandleFunc("/api/v1/web3/", aiProxy)
+	mux.HandleFunc("/api/v1/games/", aiProxy)
+	mux.HandleFunc("/api/v1/copilot/", aiProxy)
+	mux.HandleFunc("/api/v1/rag/", aiProxy)
+
+	// Direct admin endpoints.
+	mux.HandleFunc("/api/v1/replay/logs", handlers.ReplayLogsHandler)
+	mux.HandleFunc("/api/v1/replay/run", handlers.ReplayRunHandler)
+	mux.HandleFunc("/api/v1/metrics/summary", handlers.MetricsSummaryHandler)
+	mux.HandleFunc("/api/v1/risk/rules", handlers.RiskRulesHandler)
+	mux.HandleFunc("/api/v1/risk/recent_rejections", handlers.RiskRecentRejectionsHandler)
+
+	// pprof debug endpoints under /debug/pprof/.
+	mux.Handle("/debug/pprof/", http.DefaultServeMux)
+
+	// Static SPA as the catch-all root. Anything that doesn't match an
+	// /api/, /healthz, /metrics, /debug/, or /ws/ route is treated as a UI
+	// path and either resolved from uiDist or falls back to index.html.
+	mux.Handle("/", middleware.StaticSPA(uiDist))
+
+	return mux
+}
+
+func splitAndTrim(csv string) []string {
+	if csv == "" {
+		return nil
+	}
+	parts := strings.Split(csv, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		s := strings.TrimSpace(p)
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func metricsHandler(w http.ResponseWriter, r *http.Request) {

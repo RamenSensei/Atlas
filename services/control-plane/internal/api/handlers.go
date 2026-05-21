@@ -1,15 +1,22 @@
 // Package api implements the REST surface of the control plane.
 //
-// Routes:
+// Trading routes (existing):
 //
-//	GET    /healthz                 control-plane + gateway health
-//	POST   /api/v1/orders           place order (JSON -> gRPC PlaceOrder)
-//	DELETE /api/v1/orders/{id}      cancel order
-//	POST   /api/v1/kill-switch      toggle the kill switch
-//	GET    /api/v1/book/snapshot    latest book snapshot (first stream frame)
-//	GET    /ws/book                 WebSocket: streamed book snapshots
+//	GET    /healthz                       control-plane + gateway + ai-gateway health
+//	POST   /api/v1/orders                 place order (JSON -> gRPC PlaceOrder)
+//	DELETE /api/v1/orders/{id}            cancel order
+//	POST   /api/v1/kill-switch            toggle the kill switch
+//	GET    /api/v1/book/snapshot          latest book snapshot (first stream frame)
 //
-// Every handler forwards to the Rust order-gateway via gRPC.
+// Aggregator routes (proxy or direct):
+//
+//	*      /api/v1/{amm,web3,games,copilot,rag}/...  proxy -> ai-gateway
+//	GET    /api/v1/system/info            health + service inventory
+//	GET    /api/v1/replay/logs            list event-log files
+//	POST   /api/v1/replay/run             trigger a replay (stub)
+//	GET    /api/v1/metrics/summary        normalized metrics for the UI
+//	GET    /api/v1/risk/rules             list of pre-trade rules
+//	GET    /api/v1/risk/recent_rejections recent rule violations
 
 package api
 
@@ -27,30 +34,54 @@ import (
 	pb "github.com/atlas-mars/control-plane/internal/pb/atlas/v1"
 
 	"github.com/atlas-mars/control-plane/internal/gateway"
+	"github.com/atlas-mars/control-plane/internal/proxy"
 )
 
 // Handlers carries dependencies shared by HTTP handlers.
+//
+// GW can be nil when the order-gateway is unreachable; trading endpoints
+// then return 503 while AI / Web3 / committee endpoints remain available.
 type Handlers struct {
-	GW *gateway.Client
+	GW         *gateway.Client
+	AI         *proxy.AIGateway
+	Version    string
+	MetricsURL string
 }
 
-// HealthHandler reports the health of the control plane and the upstream gateway.
+// HealthHandler reports the health of the control plane, the upstream
+// order-gateway, and the ai-gateway.
 func (h *Handlers) HealthHandler(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := withTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	gwResp, err := h.GW.HealthCheck(ctx)
 	w.Header().Set("Content-Type", "application/json")
-	resp := map[string]any{
-		"control_plane": "ok",
-	}
-	if err != nil {
-		resp["gateway"] = "unreachable"
-		resp["gateway_error"] = err.Error()
-		w.WriteHeader(http.StatusServiceUnavailable)
+	resp := map[string]any{"control_plane": "ok"}
+
+	if h.GW != nil {
+		ctx, cancel := withTimeout(r.Context(), 2*time.Second)
+		gwResp, err := h.GW.HealthCheck(ctx)
+		cancel()
+		if err != nil {
+			resp["gateway"] = "unreachable"
+			resp["gateway_error"] = err.Error()
+		} else {
+			resp["gateway"] = gwResp.Status
+			resp["gateway_version"] = gwResp.Version
+		}
 	} else {
-		resp["gateway"] = gwResp.Status
-		resp["gateway_version"] = gwResp.Version
+		resp["gateway"] = "disabled"
 	}
+
+	if h.AI != nil {
+		ctx, cancel := withTimeout(r.Context(), 2*time.Second)
+		status, _, err := h.AI.Proxy(ctx, http.MethodGet, "/healthz", nil)
+		cancel()
+		if err != nil || status >= 500 {
+			resp["ai_gateway"] = "unreachable"
+		} else {
+			resp["ai_gateway"] = "ok"
+		}
+	} else {
+		resp["ai_gateway"] = "disabled"
+	}
+
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
@@ -76,6 +107,10 @@ type PlaceOrderOutput struct {
 
 // PlaceOrderHandler accepts JSON, builds a PlaceOrderRequest, and forwards to the gateway.
 func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
+	if h.GW == nil {
+		http.Error(w, "order-gateway unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	defer r.Body.Close()
 	var in PlaceOrderInput
@@ -132,6 +167,10 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 
 // CancelOrderHandler cancels the order identified by /api/v1/orders/{hex_id}.
 func (h *Handlers) CancelOrderHandler(w http.ResponseWriter, r *http.Request) {
+	if h.GW == nil {
+		http.Error(w, "order-gateway unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	idPart := strings.TrimPrefix(r.URL.Path, "/api/v1/orders/")
 	if idPart == "" {
 		http.Error(w, "missing order id", http.StatusBadRequest)
@@ -169,6 +208,10 @@ type KillSwitchInput struct {
 
 // KillSwitchHandler toggles the kill switch.
 func (h *Handlers) KillSwitchHandler(w http.ResponseWriter, r *http.Request) {
+	if h.GW == nil {
+		http.Error(w, "order-gateway unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	var in KillSwitchInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, fmt.Sprintf("bad json: %v", err), http.StatusBadRequest)
@@ -193,6 +236,10 @@ func (h *Handlers) KillSwitchHandler(w http.ResponseWriter, r *http.Request) {
 // BookSnapshotHandler subscribes to the book stream and returns the first frame.
 // This is a simplified one-shot endpoint and does not hold the connection open.
 func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
+	if h.GW == nil {
+		http.Error(w, "order-gateway unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	ctx, cancel := withTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	stream, err := h.GW.Stub().SubscribeBook(ctx, &pb.SubscribeBookRequest{
