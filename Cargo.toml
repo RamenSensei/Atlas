@@ -31,18 +31,31 @@ resolver = "2"
 # members: every crate that belongs to the workspace (path relative to the
 # repo root). Order does not matter, but a "bottom up" listing reads better.
 members = [
+    # Core type layer (no dependencies, foundation for everything above)
     "crates/core-types",
+    # Order book (depends on core-types)
     "crates/book-core",
+    # Market data layer (depends on core-types; Coinbase / synthetic adapters)
     "crates/market-data",
+    # Matching engine (depends on core-types + book-core)
     "crates/matching-engine",
+    # Risk engine (depends on core-types)
     "crates/risk-engine",
+    # Event-sourcing replay and backtesting
     "crates/replay-engine",
+    # FIX 4.4 protocol subset
     "crates/fix-lite",
+    # Generated proto types + conversions
     "crates/atlas-pb",
+    # Rust gRPC server (composes risk + matching + book)
     "services/order-gateway",
+    # Observability: Prometheus metrics + tracing
     "crates/observability",
+    # Persistence: Postgres audit + ClickHouse time series
     "crates/persistence",
+    # AMM simulator (Web3 extension)
     "crates/amm-sim",
+    # Latency model (injectable simulated latency)
     "crates/latency-model",
 ]
 
@@ -156,6 +169,19 @@ pretty_assertions = "1.4"
 # Member-to-member dependencies also use central paths.
 # Example: book-core depends on core-types via
 #   [dependencies] core-types = { workspace = true }
+core-types = { path = "crates/core-types" }
+book-core = { path = "crates/book-core" }
+market-data = { path = "crates/market-data" }
+matching-engine = { path = "crates/matching-engine" }
+risk-engine = { path = "crates/risk-engine" }
+replay-engine = { path = "crates/replay-engine" }
+fix-lite = { path = "crates/fix-lite" }
+atlas-pb = { path = "crates/atlas-pb" }
+observability = { path = "crates/observability" }
+persistence = { path = "crates/persistence" }
+amm-sim = { path = "crates/amm-sim" }
+latency-model = { path = "crates/latency-model" }
+
 # -----------------------------------------------------------------------------
 # [profile.*] — compile profile tuning
 # -----------------------------------------------------------------------------
@@ -166,8 +192,8 @@ pretty_assertions = "1.4"
 #   - release: O3, slim symbols, slow compile. `cargo build --release`.
 #   - bench:   used by Criterion; similar to release, slightly more aggressive.
 # -----------------------------------------------------------------------------
-# Release: squeeze the hot path.
 
+# Release: squeeze the hot path.
 [profile.release]
 # opt-level: 0 none, 1 light, 2 default, 3 aggressive, "s"/"z" size.
 # 3 enables inlining, loop unrolling, vectorization, etc.
