@@ -1,0 +1,55 @@
+# =============================================================================
+# services/ai-gateway/pyproject.toml — Atlas-MARS AI Gateway
+# -----------------------------------------------------------------------------
+# A thin FastAPI surface that exposes the Python ``ai/`` plane (Web3, game
+# theory, LLM committee, RAG) as HTTP endpoints. The Go control-plane is the
+# single origin the UI hits; it proxies the ``/api/v1/...`` routes here.
+#
+# Routes are documented in docs/api-contract.md; this service exposes them
+# *without* the ``/api/v1`` prefix because the control-plane adds that on the
+# proxy hop.
+# =============================================================================
+
+[project]
+name = "atlas-ai-gateway"
+version = "0.1.0"
+description = "FastAPI gateway exposing Atlas-MARS ai/* modules over HTTP."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT OR Apache-2.0" }
+authors = [
+    { name = "Atlas-MARS contributors" }
+]
+
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "anthropic>=0.39",
+    "numpy>=1.26,<3.0",
+    "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",   # FastAPI TestClient backend
+]
+
+[project.scripts]
+# Entry point: after ``pip install -e .`` you can run ``atlas-ai-gateway``.
+atlas-ai-gateway = "app.main:cli"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+# -----------------------------------------------------------------------------
+# pytest
+# -----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
