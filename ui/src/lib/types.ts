@@ -1,0 +1,363 @@
+// -----------------------------------------------------------------------------
+// Types — mirror docs/api-contract.md exactly.
+// Anything here that diverges from the contract is a bug in the UI.
+// -----------------------------------------------------------------------------
+
+export type Side = 'buy' | 'sell';
+export type OrderType = 'limit' | 'market' | 'ioc' | 'fok' | 'post-only';
+export type TimeInForce = 'gtc' | 'ioc' | 'fok' | 'day';
+
+// ----- Health & system -------------------------------------------------------
+
+export interface HealthResponse {
+  control_plane: 'ok' | string;
+  gateway: 'ok' | 'unreachable' | string;
+  ai_gateway?: 'ok' | 'unreachable' | string;
+}
+
+export interface SystemService {
+  name: string;
+  healthy: boolean;
+  address: string;
+}
+
+export interface SystemInfo {
+  version: string;
+  services: SystemService[];
+}
+
+// ----- Trading ---------------------------------------------------------------
+
+export interface PlaceOrderRequest {
+  symbol: string;
+  side: Side;
+  type: OrderType;
+  tif: TimeInForce;
+  price?: number;
+  qty: number;
+  client_order_id?: string;
+}
+
+export interface Fill {
+  ts: string;
+  price: number;
+  qty: number;
+  taker_side?: Side;
+  taker_id?: string;
+  maker_id?: string;
+  symbol?: string;
+}
+
+export interface PlaceOrderResponse {
+  order_id: string;
+  status: string;
+  fills: Fill[];
+}
+
+export interface KillSwitchState {
+  on: boolean;
+  actor?: string;
+  since?: string;
+}
+
+export interface KillSwitchResponse {
+  ok: boolean;
+  kill_switch: KillSwitchState;
+}
+
+export type DepthLevel = [number, number];
+
+export interface BookSnapshot {
+  symbol: string;
+  ts: string;
+  bids: DepthLevel[];
+  asks: DepthLevel[];
+}
+
+export interface RecentFillsResponse {
+  fills: Fill[];
+}
+
+// ----- Risk ------------------------------------------------------------------
+
+export interface RiskRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  severity: 'block' | 'warn' | 'info' | string;
+  config: Record<string, unknown>;
+}
+
+export interface RiskRulesResponse {
+  rules: RiskRule[];
+}
+
+export interface RiskRejection {
+  ts: string;
+  order_id: string;
+  rule_id: string;
+  reason: string;
+}
+
+export interface RecentRejectionsResponse {
+  rejections: RiskRejection[];
+}
+
+// ----- Replay ----------------------------------------------------------------
+
+export interface ReplayLog {
+  name: string;
+  size_bytes: number;
+  modified: string;
+  events?: number;
+}
+
+export interface ReplayLogsResponse {
+  logs: ReplayLog[];
+}
+
+export interface ReplayRunRequest {
+  log_name: string;
+  end_seq?: number;
+}
+
+export interface ReplayRunResponse {
+  checksum: string;
+  events_replayed: number;
+  duration_ms: number;
+  final_state: Record<string, unknown>;
+}
+
+// ----- Metrics summary -------------------------------------------------------
+
+export interface MetricPoint {
+  ts: string;
+  value: number;
+}
+
+export interface MetricsSummary {
+  orders_total: number;
+  fills_total: number;
+  rejects_total: number;
+  kill_switch_on: boolean;
+  p99_latency_us: number;
+  orders_per_min: MetricPoint[];
+}
+
+// ----- AMM -------------------------------------------------------------------
+
+export type AmmSide = 'x_for_y' | 'y_for_x';
+
+export interface AmmV2SwapRequest {
+  reserve_x: number;
+  reserve_y: number;
+  fee_bps: number;
+  amount_in: number;
+  side: AmmSide;
+}
+
+export interface AmmV2SwapResponse {
+  amount_out: number;
+  new_reserve_x: number;
+  new_reserve_y: number;
+  price_impact_bps: number;
+  effective_price: number;
+  mid_before: number;
+  mid_after: number;
+  k_before: number;
+  k_after: number;
+}
+
+export interface AmmV3SwapRequest {
+  sqrt_p_x96: string | number;
+  liquidity: string | number;
+  tick_current: number;
+  tick_lower: number;
+  tick_upper: number;
+  fee_bps: number;
+  amount_in: number;
+  side: AmmSide;
+}
+
+export interface AmmV3SwapResponse {
+  amount_out: number;
+  new_sqrt_p_x96: string | number;
+  new_tick: number;
+  ticks_crossed: number;
+  price_impact_bps: number;
+  effective_price: number;
+}
+
+export interface AmmLpIlRequest {
+  price_t0: number;
+  price_t1: number;
+}
+
+export interface AmmLpIlResponse {
+  il_pct: number;
+  value_lp_quote: number;
+  value_hodl_quote: number;
+}
+
+// ----- Web3 / MEV ------------------------------------------------------------
+
+export interface PoolDef {
+  reserve_x: number;
+  reserve_y: number;
+  fee_bps: number;
+}
+
+export interface ArbitrageRequest {
+  cex_bid: number;
+  cex_ask: number;
+  pool: PoolDef;
+}
+
+export type ArbDirection = 'none' | 'cex_to_dex' | 'dex_to_cex';
+
+export interface ArbitrageResponse {
+  direction: ArbDirection;
+  profitable: boolean;
+  optimal_size: number;
+  profit_quote: number;
+  marginal_dex_price: number;
+}
+
+export interface SandwichRequest {
+  pool: PoolDef;
+  victim_dx: number;
+  attacker_capital_x: number;
+}
+
+export interface SandwichTrade {
+  actor: string;
+  side: string;
+  amount_in: number;
+  amount_out: number;
+  mid_after: number;
+}
+
+export interface SandwichResponse {
+  attacker_profit: number;
+  victim_loss: number;
+  victim_received: number;
+  trades: SandwichTrade[];
+}
+
+export interface BatchOrder {
+  price: number;
+  qty: number;
+}
+
+export interface BatchAuctionRequest {
+  bids: BatchOrder[];
+  asks: BatchOrder[];
+}
+
+export interface BatchAuctionResponse {
+  clearing_price: number;
+  matched_qty: number;
+  total_surplus: number;
+  fully_cow_matched_pct: number;
+  residual_bids: BatchOrder[];
+  residual_asks: BatchOrder[];
+}
+
+// ----- Game theory -----------------------------------------------------------
+
+export interface RegretMatchingRequest {
+  payoff_matrix: number[][];
+  steps: number;
+  opponent_strategy?: 'uniform' | 'best_response';
+}
+
+export interface RegretMatchingResponse {
+  final_strategy: number[];
+  average_strategy: number[];
+  regret_history: number[];
+  exploitability: number;
+}
+
+export interface RegretCurvePoint {
+  step: number;
+  regret: number;
+}
+
+export interface TournamentSampleResponse {
+  agents: string[];
+  matrix: number[][];
+  meta_nash: number[];
+  exploitability: number;
+  regret_curve: RegretCurvePoint[];
+}
+
+// ----- Copilot ---------------------------------------------------------------
+
+export interface TranscriptMessage {
+  agent: string;
+  role: string;
+  content: string;
+  confidence?: number;
+  ts: string;
+}
+
+export interface InvestigateRequest {
+  query: string;
+  context_files?: string[];
+}
+
+export interface InvestigateResponse {
+  transcript: TranscriptMessage[];
+  overall_confidence: number;
+  experiment_config?: Record<string, unknown>;
+  demo_mode: boolean;
+}
+
+export interface PendingApproval {
+  id: string;
+  requested_at: string;
+  agent: string;
+  action: string;
+  payload: Record<string, unknown>;
+  risk_score: number;
+}
+
+export interface ApprovalsResponse {
+  pending: PendingApproval[];
+}
+
+export interface ApprovalDecisionRequest {
+  decision: 'approve' | 'reject';
+  actor: string;
+  reason?: string;
+}
+
+export interface ApprovalDecisionResponse {
+  ok: boolean;
+  id: string;
+  decision: 'approve' | 'reject';
+}
+
+// ----- RAG -------------------------------------------------------------------
+
+export interface RagResult {
+  path: string;
+  score: number;
+  snippet: string;
+}
+
+export interface RagSearchRequest {
+  query: string;
+  k?: number;
+}
+
+export interface RagSearchResponse {
+  results: RagResult[];
+}
+
+// ----- API error envelope ----------------------------------------------------
+
+export interface ApiErrorBody {
+  error: string;
+  code?: string;
+}
