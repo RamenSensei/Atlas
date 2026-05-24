@@ -43,6 +43,9 @@ COLOR_BLUE  = \033[34m
         rust-build rust-test rust-bench rust-fmt rust-lint rust-doc \
         go-build go-test go-fmt go-lint \
         py-install py-test py-fmt py-lint \
+        ui-install ui-dev ui-build ui-typecheck ui-clean \
+        ai-gateway-install ai-gateway-run \
+        dev dev-stop \
         compose-up compose-down compose-logs \
         proto e2e ci
 
@@ -106,7 +109,7 @@ rust-doc:  ## Build cargo doc and open it
 # -----------------------------------------------------------------------------
 # Go targets
 # -----------------------------------------------------------------------------
-GO_MODULE_DIRS := services/control-plane
+GO_MODULE_DIRS := services/control-plane services/llm-gateway
 
 go-build:  ## Build all Go services into bin/
 	@printf "$(COLOR_BLUE)→ go build$(COLOR_RESET)\n"
@@ -148,6 +151,45 @@ py-lint:  ## Lint Python (ruff)
 	uv run ruff check ai/
 
 # -----------------------------------------------------------------------------
+# Frontend (Vite + React + TypeScript)
+# -----------------------------------------------------------------------------
+NPM ?= npm
+
+ui-install:  ## Install frontend dependencies
+	cd ui && $(NPM) install
+
+ui-dev:  ## Run Vite dev server (proxies /api to control-plane on :9091)
+	cd ui && $(NPM) run dev
+
+ui-build:  ## Build production bundle to ui/dist
+	cd ui && $(NPM) run build
+
+ui-typecheck:  ## TypeScript type check (no emit)
+	cd ui && $(NPM) run typecheck
+
+ui-clean:  ## Remove frontend build artifacts
+	rm -rf ui/dist ui/node_modules ui/.vite
+
+# -----------------------------------------------------------------------------
+# AI gateway (Python FastAPI; AMM / Web3 / games / LLM committee proxy)
+# -----------------------------------------------------------------------------
+ai-gateway-install:  ## Install ai-gateway python dependencies
+	cd services/ai-gateway && uv pip install -e .
+
+ai-gateway-run:  ## Start the ai-gateway uvicorn server on :9095
+	cd services/ai-gateway && uv run uvicorn app.main:app --host 127.0.0.1 --port 9095 --reload
+
+# -----------------------------------------------------------------------------
+# `make dev` — start the entire local stack
+# -----------------------------------------------------------------------------
+dev:  ## Start order-gateway + control-plane + ai-gateway + UI together
+	@mkdir -p .dev
+	@./scripts/dev-up.sh
+
+dev-stop:  ## Stop processes started by `make dev`
+	@./scripts/dev-down.sh
+
+# -----------------------------------------------------------------------------
 # Docker compose infrastructure (Postgres / ClickHouse / Prometheus / Grafana)
 # -----------------------------------------------------------------------------
 compose-up:  ## Start backing infrastructure
@@ -178,6 +220,8 @@ e2e:  ## End-to-end smoke (synthetic feed → book-core → checksum)
 clean:  ## Remove all build artifacts
 	$(CARGO) clean
 	rm -rf bin/
+	rm -rf ui/dist ui/.vite
+	rm -rf .dev/
 	@for dir in $(GO_MODULE_DIRS); do \
 		(cd $$dir && rm -f *.test *.out); \
 	done
