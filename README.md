@@ -40,9 +40,21 @@ in Python where the ML/RL ecosystem lives.
 ### Control plane (Go)
 
 - `order-gateway` Rust gRPC server fronting the matching/risk engines
-- `control-plane` Go gRPC/REST proxy with `atlasctl` CLI client
-- `llm-gateway` Go proxy for LLM calls with token-bucket rate limiting,
-  audit ring buffer, and a human-approval queue for high-risk actions
+- `control-plane` Go HTTP/gRPC aggregator + `atlasctl` CLI — also the
+  single API origin the web UI talks to (proxies AMM / Web3 / committee
+  requests to `ai-gateway`)
+- `ai-gateway` Python FastAPI service exposing the research layer over
+  HTTP/JSON (AMM, MEV simulation, regret matching, LLM committee, RAG)
+- `llm-gateway` Go LLM proxy with token-bucket rate limiting, audit ring
+  buffer, and a human-approval queue for high-risk actions
+
+### Web UI (TypeScript)
+
+- `ui/` is a Vite + React 18 + TypeScript SPA wired to the control plane
+- Pure neutral palette (no purple, no rainbow); Tailwind + Radix
+  primitives; recharts for time series
+- 9 pages cover the whole platform: Dashboard, Trading, Risk, Replay,
+  AMM playground, MEV lab, Game theory, LLM Copilot, About
 
 ### Research layer (Python)
 
@@ -120,8 +132,11 @@ atlas-mars/
 │   └── latency-model/      # latency-distribution injection
 ├── services/               # Standalone binaries
 │   ├── order-gateway/      # Rust gRPC server
-│   ├── control-plane/      # Go HTTP/gRPC proxy + atlasctl CLI
+│   ├── control-plane/      # Go HTTP/gRPC aggregator + atlasctl CLI
+│   ├── ai-gateway/         # Python FastAPI: AMM/MEV/games/LLM/RAG
 │   └── llm-gateway/        # Go LLM proxy + approval queue
+├── ui/                     # Vite + React + TypeScript SPA
+│   └── src/{pages,components,lib}/
 ├── ai/                     # Python research layer
 │   ├── rl_env/             # Gymnasium environment + observation/reward
 │   ├── algorithms/         # Mamba / GRPO / Flow Matching / TD-MPC2
@@ -132,7 +147,8 @@ atlas-mars/
 │   ├── web3/               # CPMM / arbitrage / MEV / batch auction
 │   └── tests/              # pytest suite
 ├── proto/                  # Protobuf contracts (atlas/v1)
-├── docs/                   # Architecture overview + ADRs
+├── docs/                   # Architecture overview + ADRs + API contract
+├── scripts/                # dev-up.sh / dev-down.sh
 └── deploy/                 # Docker compose, Prometheus, Grafana provisioning
 ```
 
@@ -168,24 +184,37 @@ make go-build
 ### Run the local stack
 
 ```bash
+# One-shot: starts order-gateway + ai-gateway + control-plane + Vite UI
+make dev
+# UI:           http://localhost:5173
+# control plane http://localhost:9091
+# ai gateway    http://localhost:9095
+
+# Stop everything
+make dev-stop
+```
+
+Individually:
+
+```bash
 # Start Postgres, ClickHouse, Prometheus, and Grafana
 make compose-up
-# Grafana: http://localhost:3000  (admin / admin)
-# Prometheus: http://localhost:9090
 
 # Start the Rust order gateway
 cargo run --release --bin order-gateway -- \
-  --addr 127.0.0.1:50051 \
-  --metrics-addr 127.0.0.1:9092 \
-  --pg-url postgres://atlas:atlas_dev_password@localhost:5432/atlas \
-  --ch-url http://localhost:8123
+  --addr 127.0.0.1:50051 --metrics-addr 127.0.0.1:9092
 
-# Start the Go control plane and CLI
-./bin/atlas-control-plane --addr=:9091 --gateway=127.0.0.1:50051
+# Start the ai-gateway
+make ai-gateway-run
+
+# Start the Go control plane (also serves the built UI from ui/dist)
+./bin/atlas-control-plane --addr=:9091 \
+  --gateway=127.0.0.1:50051 \
+  --ai-gateway-url=http://127.0.0.1:9095 \
+  --ui-dist=./ui/dist
 
 # Submit orders via the CLI
 ./bin/atlasctl place --side sell --price 100 --qty 5
-./bin/atlasctl place --side buy  --price 100 --qty 5
 ./bin/atlasctl book
 ```
 
