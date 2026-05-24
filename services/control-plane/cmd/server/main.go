@@ -188,6 +188,7 @@ func buildMux(handlers *api.Handlers, uiDist string) *http.ServeMux {
 	mux.HandleFunc("/api/v1/metrics/summary", handlers.MetricsSummaryHandler)
 	mux.HandleFunc("/api/v1/risk/rules", handlers.RiskRulesHandler)
 	mux.HandleFunc("/api/v1/risk/recent_rejections", handlers.RiskRecentRejectionsHandler)
+	mux.HandleFunc("/api/v1/fills/recent", handlers.RecentFillsHandler)
 
 	// pprof debug endpoints under /debug/pprof/.
 	mux.Handle("/debug/pprof/", http.DefaultServeMux)

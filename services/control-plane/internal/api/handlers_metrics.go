@@ -272,3 +272,15 @@ func (h *Handlers) RiskRecentRejectionsHandler(w http.ResponseWriter, r *http.Re
 	rejs := []riskRejection{}
 	_ = json.NewEncoder(w).Encode(map[string]any{"rejections": rejs})
 }
+
+// RecentFillsHandler returns the most recent fills emitted by the matching
+// engine. Today we return an empty list; once the persistence layer is
+// wired into the control-plane we'll surface real fills here.
+func (h *Handlers) RecentFillsHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed", "method")
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"fills": []any{}})
+}
