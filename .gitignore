@@ -76,3 +76,13 @@ deploy/grafana_data/
 # Logs
 logs/
 *.log
+
+# Frontend
+ui/node_modules/
+ui/dist/
+ui/.vite/
+ui/.turbo/
+.vercel/
+.next/
+!ui/package-lock.json
+!ui/pnpm-lock.yaml
