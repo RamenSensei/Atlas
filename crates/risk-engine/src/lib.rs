@@ -4,6 +4,7 @@
 #![allow(clippy::module_name_repetitions)]
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::must_use_candidate)]
+#![allow(clippy::doc_markdown)]
 
 //! # `risk-engine` — pluggable pre/post-trade risk rule engine.
 //!
@@ -31,14 +32,14 @@
 
 /// Risk context (account state + market snapshots).
 pub mod context;
-/// `RiskRule` trait and result types.
-pub mod rule;
 /// Engine.
 pub mod engine;
-/// Built-in rule set.
-pub mod rules;
 /// Error types.
 pub mod error;
+/// `RiskRule` trait and result types.
+pub mod rule;
+/// Built-in rule set.
+pub mod rules;
 
 pub use context::{Position, RiskContext};
 pub use engine::{Decision, RiskEngine};

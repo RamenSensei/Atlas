@@ -18,14 +18,14 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::must_use_candidate)]
 
+/// Coinbase Exchange WebSocket adapter.
+pub mod coinbase;
+/// Error type.
+pub mod error;
 /// Unified `MarketEvent` types.
 pub mod event;
 /// `MarketDataSource` trait.
 pub mod source;
-/// Error type.
-pub mod error;
-/// Coinbase Exchange WebSocket adapter.
-pub mod coinbase;
 /// Local synthetic source.
 pub mod synthetic;
 

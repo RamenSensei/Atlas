@@ -8,9 +8,7 @@
 use std::time::Duration;
 
 use book_core::{BTreeBook, OrderBook};
-use market_data::{
-    coinbase::CoinbaseConfig, CoinbaseSource, MarketDataSource, MarketEventKind,
-};
+use market_data::{coinbase::CoinbaseConfig, CoinbaseSource, MarketDataSource, MarketEventKind};
 use tokio::time::{interval, Instant};
 use tracing::{info, warn};
 

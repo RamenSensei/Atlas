@@ -130,7 +130,7 @@ impl RiskContext {
                 let new_avg = (i128::from(prev_abs) * i128::from(pos.avg_cost.raw())
                     + i128::from(add_abs) * i128::from(fill_price.raw()))
                     / i128::from(total_abs);
-                pos.avg_cost = Price::new(new_avg as i64);
+                pos.avg_cost = Price::new(i128_to_i64_saturating(new_avg));
             }
         } else {
             // Opposite direction: realize PnL on the consumed portion.
@@ -149,4 +149,12 @@ impl RiskContext {
 
         pos.net_qty = Qty::new(new_net);
     }
+}
+
+fn i128_to_i64_saturating(value: i128) -> i64 {
+    i64::try_from(value).unwrap_or(if value.is_negative() {
+        i64::MIN
+    } else {
+        i64::MAX
+    })
 }

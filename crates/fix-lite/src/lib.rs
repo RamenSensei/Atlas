@@ -7,6 +7,8 @@
 #![allow(clippy::cast_possible_wrap)]
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::cast_sign_loss)]
+#![allow(clippy::doc_markdown)]
+#![allow(clippy::too_many_lines)]
 
 //! `fix-lite` — minimal FIX 4.4 TagValue codec and session state machine.
 //!
@@ -31,16 +33,16 @@
 //!   ExecutionReport, ...).
 //! - [`session`] — session state machine (Logon/Logout/Heartbeat/Resend).
 
-/// FIX tag-number constants.
-pub mod tag;
-/// Wire-format codec.
-pub mod wire;
+/// Error type.
+pub mod error;
 /// Strongly-typed messages.
 pub mod message;
 /// Session state machine.
 pub mod session;
-/// Error type.
-pub mod error;
+/// FIX tag-number constants.
+pub mod tag;
+/// Wire-format codec.
+pub mod wire;
 
 pub use error::FixError;
 pub use message::FixMessage;

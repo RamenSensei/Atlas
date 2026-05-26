@@ -60,11 +60,11 @@ impl Symbol {
 
         let mut bytes = [0u8; SYMBOL_MAX_LEN];
         bytes[..s.len()].copy_from_slice(s.as_bytes());
+        let len = u8::try_from(s.len()).map_err(|_| CoreError::InvalidSymbol {
+            reason: "symbol length must fit in u8",
+        })?;
 
-        Ok(Self {
-            bytes,
-            len: s.len() as u8,
-        })
+        Ok(Self { bytes, len })
     }
 
     /// Returns the active byte slice.
@@ -74,6 +74,11 @@ impl Symbol {
     }
 
     /// Returns the symbol as a `&str` (zero copy).
+    ///
+    /// # Panics
+    ///
+    /// Panics only if the internal invariant is broken. Values built through
+    /// [`Symbol::new`] contain only ASCII bytes and are valid UTF-8.
     #[must_use]
     pub fn as_str(&self) -> &str {
         std::str::from_utf8(self.as_bytes()).expect("symbol must be valid UTF-8 (ASCII)")

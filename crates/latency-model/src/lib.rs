@@ -26,8 +26,8 @@
 //! - [`LatencyModel`] — deterministic latency sampler keyed by a seed
 //! - [`DelayedChannel`] — delay queue for message streams
 
-use std::collections::BinaryHeap;
 use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 use rand::prelude::*;
 use rand_chacha::ChaCha8Rng;
@@ -41,11 +41,24 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum LatencyDistribution {
     /// Fixed latency.
-    Constant { nanos: u64 },
+    Constant {
+        /// Constant latency in nanoseconds.
+        nanos: u64,
+    },
     /// Gaussian distribution (parameters in nanoseconds).
-    Gaussian { mean_ns: f64, std_ns: f64 },
+    Gaussian {
+        /// Mean latency in nanoseconds.
+        mean_ns: f64,
+        /// Standard deviation in nanoseconds.
+        std_ns: f64,
+    },
     /// Pareto distribution (heavy-tailed, useful for modelling spikes).
-    Pareto { x_min_ns: f64, alpha: f64 },
+    Pareto {
+        /// Minimum latency in nanoseconds.
+        x_min_ns: f64,
+        /// Tail-shape parameter. Lower values produce heavier tails.
+        alpha: f64,
+    },
     /// Empirical CDF (sampled from a list derived from real observations).
     EmpiricalCdf {
         /// Ascending percentile values (nanoseconds).
@@ -139,7 +152,9 @@ impl<M> PartialOrd for PendingMessage<M> {
 impl<M> Ord for PendingMessage<M> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // Used with `BinaryHeap<Reverse<_>>` for min-heap semantics.
-        self.deliver_at_ns.cmp(&other.deliver_at_ns).then(self.seq.cmp(&other.seq))
+        self.deliver_at_ns
+            .cmp(&other.deliver_at_ns)
+            .then(self.seq.cmp(&other.seq))
     }
 }
 
@@ -211,7 +226,10 @@ mod tests {
     #[test]
     fn gaussian_centered_on_mean() {
         let mut m = LatencyModel::new(
-            LatencyDistribution::Gaussian { mean_ns: 1_000_000.0, std_ns: 100_000.0 },
+            LatencyDistribution::Gaussian {
+                mean_ns: 1_000_000.0,
+                std_ns: 100_000.0,
+            },
             42,
         );
         let mut sum: u128 = 0;
@@ -227,7 +245,10 @@ mod tests {
     #[test]
     fn pareto_has_heavy_tail() {
         let mut m = LatencyModel::new(
-            LatencyDistribution::Pareto { x_min_ns: 100_000.0, alpha: 1.5 },
+            LatencyDistribution::Pareto {
+                x_min_ns: 100_000.0,
+                alpha: 1.5,
+            },
             42,
         );
         let mut max_seen = 0u64;
@@ -252,7 +273,10 @@ mod tests {
 
     #[test]
     fn deterministic_with_same_seed() {
-        let dist = LatencyDistribution::Gaussian { mean_ns: 1_000_000.0, std_ns: 100_000.0 };
+        let dist = LatencyDistribution::Gaussian {
+            mean_ns: 1_000_000.0,
+            std_ns: 100_000.0,
+        };
         let mut a = LatencyModel::new(dist.clone(), 42);
         let mut b = LatencyModel::new(dist, 42);
         for _ in 0..100 {

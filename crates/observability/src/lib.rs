@@ -27,14 +27,14 @@
 //! metrics::ORDERS_PLACED_TOTAL.with_label_values(&["BTC-USD", "buy"]).inc();
 //! ```
 
-/// Global registry and the axum router that exposes it.
-pub mod exporter;
-/// Predefined metric set.
-pub mod metrics;
-/// Tracing subscriber setup.
-pub mod logging;
 /// Error types.
 pub mod error;
+/// Global registry and the axum router that exposes it.
+pub mod exporter;
+/// Tracing subscriber setup.
+pub mod logging;
+/// Predefined metric set.
+pub mod metrics;
 
 pub use error::ObservabilityError;
 pub use exporter::{metrics_router, serve_metrics};

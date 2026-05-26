@@ -39,7 +39,7 @@ impl Default for SyntheticConfig {
             total_events: Some(10_000),
             seed: 42,
             mid_price: Price::new(5_000_000_000_000), // $50_000 at scale 8
-            tick: Price::new(1_000_000),               // $0.01 at scale 8
+            tick: Price::new(1_000_000),              // $0.01 at scale 8
             price_jitter: 20,
             min_qty: Qty::new(10_000),
             max_qty: Qty::new(1_000_000),
@@ -73,6 +73,11 @@ impl SyntheticSource {
     }
 
     /// Default BTC-flavored configuration on a placeholder `SYN-BTC` symbol.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if the hard-coded `SYN-BTC` symbol stops satisfying the
+    /// symbol validator.
     pub fn default_btc() -> Self {
         let symbol = Symbol::new("SYN-BTC").expect("valid symbol");
         Self::new(SyntheticConfig::default(), symbol)
@@ -85,7 +90,9 @@ impl SyntheticSource {
         } else {
             Side::Sell
         };
-        let jitter = self.rng.gen_range(-self.cfg.price_jitter..=self.cfg.price_jitter);
+        let jitter = self
+            .rng
+            .gen_range(-self.cfg.price_jitter..=self.cfg.price_jitter);
         let price = Price::new(self.cfg.mid_price.raw() + jitter * self.cfg.tick.raw());
         let qty = Qty::new(
             self.rng

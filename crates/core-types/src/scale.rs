@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// Default crypto-friendly price scale (`1e-8`).
 ///
-/// At scale 8, the maximum representable price is ~$9.2 × 10^10 (i64::MAX / 1e8).
+/// At scale 8, the maximum representable price is ~$9.2 × 10^10 (`i64::MAX` / 1e8).
 pub const DEFAULT_PRICE_SCALE: u32 = 8;
 
 /// Default quantity scale; matches `DEFAULT_PRICE_SCALE` so `price * qty`
@@ -80,7 +80,10 @@ impl ScaleConfig {
     /// Crypto default: `(8, 8)`.
     #[must_use]
     pub const fn default_crypto() -> Self {
-        Self::new(Scale::new(DEFAULT_PRICE_SCALE), Scale::new(DEFAULT_QTY_SCALE))
+        Self::new(
+            Scale::new(DEFAULT_PRICE_SCALE),
+            Scale::new(DEFAULT_QTY_SCALE),
+        )
     }
 
     /// Equities default: price scale 4, integer quantity.

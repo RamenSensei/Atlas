@@ -282,12 +282,13 @@ impl FixMessage {
         let msg_type = raw.require(tag::MSG_TYPE)?;
         let sender = raw.require(tag::SENDER_COMP_ID)?.to_string();
         let target = raw.require(tag::TARGET_COMP_ID)?.to_string();
-        let seq: u64 = raw.require(tag::MSG_SEQ_NUM)?.parse().map_err(|_| {
-            FixError::InvalidValue {
-                tag: tag::MSG_SEQ_NUM,
-                value: "non-u64".into(),
-            }
-        })?;
+        let seq: u64 =
+            raw.require(tag::MSG_SEQ_NUM)?
+                .parse()
+                .map_err(|_| FixError::InvalidValue {
+                    tag: tag::MSG_SEQ_NUM,
+                    value: "non-u64".into(),
+                })?;
 
         match msg_type {
             x if x == tag::MSG_LOGON => {
@@ -317,32 +318,30 @@ impl FixMessage {
                 test_req_id: raw.get(tag::TEST_REQ_ID).map(String::from),
             }),
             x if x == tag::MSG_NEW_ORDER_SINGLE => {
-                let cl_ord_id = ClientOrderId::new(raw.require(tag::CL_ORD_ID)?)
-                    .map_err(|e| FixError::InvalidValue {
-                        tag: tag::CL_ORD_ID,
-                        value: e.to_string(),
-                    })?;
-                let symbol = Symbol::new(raw.require(tag::SYMBOL)?).map_err(|e| {
+                let cl_ord_id = ClientOrderId::new(raw.require(tag::CL_ORD_ID)?).map_err(|e| {
                     FixError::InvalidValue {
-                        tag: tag::SYMBOL,
+                        tag: tag::CL_ORD_ID,
                         value: e.to_string(),
                     }
                 })?;
-                let side = fix_to_side(raw.require(tag::SIDE)?)?;
-                let qty = Qty::from_decimal(raw.require(tag::ORDER_QTY)?, Scale::new(8))
-                    .map_err(|e| FixError::InvalidValue {
-                        tag: tag::ORDER_QTY,
+                let symbol =
+                    Symbol::new(raw.require(tag::SYMBOL)?).map_err(|e| FixError::InvalidValue {
+                        tag: tag::SYMBOL,
                         value: e.to_string(),
                     })?;
+                let side = fix_to_side(raw.require(tag::SIDE)?)?;
+                let qty = Qty::from_decimal(raw.require(tag::ORDER_QTY)?, Scale::new(8)).map_err(
+                    |e| FixError::InvalidValue {
+                        tag: tag::ORDER_QTY,
+                        value: e.to_string(),
+                    },
+                )?;
                 let ord_type = fix_to_order_type(raw.require(tag::ORD_TYPE)?)?;
-                let price = Price::from_decimal(
-                    raw.get(tag::PRICE).unwrap_or("0"),
-                    Scale::new(8),
-                )
-                .map_err(|e| FixError::InvalidValue {
-                    tag: tag::PRICE,
-                    value: e.to_string(),
-                })?;
+                let price = Price::from_decimal(raw.get(tag::PRICE).unwrap_or("0"), Scale::new(8))
+                    .map_err(|e| FixError::InvalidValue {
+                        tag: tag::PRICE,
+                        value: e.to_string(),
+                    })?;
                 let tif = fix_to_tif(raw.get(tag::TIME_IN_FORCE).unwrap_or("1"))?;
                 Ok(Self::NewOrderSingle {
                     sender,
@@ -357,9 +356,7 @@ impl FixMessage {
                     tif,
                 })
             }
-            other => Err(FixError::Malformed(format!(
-                "unsupported MsgType: {other}"
-            ))),
+            other => Err(FixError::Malformed(format!("unsupported MsgType: {other}"))),
         }
     }
 }
@@ -385,11 +382,9 @@ fn fix_to_side(s: &str) -> Result<Side, FixError> {
 fn order_type_to_fix(o: OrderType) -> &'static str {
     match o {
         OrderType::Market => "1",
-        OrderType::Limit => "2",
+        OrderType::Limit | OrderType::Ioc | OrderType::Fok | OrderType::PostOnly => "2",
         OrderType::StopMarket => "3",
         OrderType::StopLimit => "4",
-        // IOC/FOK/PostOnly are limit variants distinguished by ExecInst/TIF.
-        OrderType::Ioc | OrderType::Fok | OrderType::PostOnly => "2",
     }
 }
 
@@ -517,7 +512,7 @@ mod tests {
         assert!(pretty.contains("|35=D|"));
         assert!(pretty.contains("|11=abc-123|"));
         assert!(pretty.contains("|55=BTC-USD|"));
-        assert!(pretty.ends_with("|"));
+        assert!(pretty.ends_with('|'));
         // Trailing 10= field.
         assert!(pretty.contains("|10="));
     }

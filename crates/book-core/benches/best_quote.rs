@@ -24,9 +24,7 @@ fn fill_book(b: &mut dyn OrderBook) {
 fn bench_best_bid_btree(c: &mut Criterion) {
     let mut book = BTreeBook::new();
     fill_book(&mut book);
-    c.bench_function("best_bid/btree", |b| {
-        b.iter(|| black_box(book.best_bid()))
-    });
+    c.bench_function("best_bid/btree", |b| b.iter(|| black_box(book.best_bid())));
 }
 
 fn bench_best_bid_array(c: &mut Criterion) {

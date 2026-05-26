@@ -57,11 +57,6 @@ pub struct EngineState {
 }
 
 impl EngineState {
-    /// Creates a new instance with persistence disabled.
-    pub fn new(symbol: Symbol) -> Arc<Self> {
-        Self::with_persistence(symbol, None, None)
-    }
-
     /// Creates a new instance with optional persistence writers.
     pub fn with_persistence(
         symbol: Symbol,
@@ -74,7 +69,8 @@ impl EngineState {
             max_qty: core_types::Qty::new(10_000_000_000),
         }))
         .ok();
-        risk.register(Box::new(rules::MaxOpenOrders { max: 10_000 })).ok();
+        risk.register(Box::new(rules::MaxOpenOrders { max: 10_000 }))
+            .ok();
         risk.register(Box::new(rules::KillSwitch)).ok();
         risk.register(Box::new(rules::DailyLossLimit {
             max_loss_raw: i128::MAX,

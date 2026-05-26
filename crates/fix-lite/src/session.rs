@@ -178,7 +178,7 @@ impl FixSession {
                     self.out_seq += 1;
                     self.state = SessionState::Active;
                     self.last_sent = Some(Instant::now());
-                    Ok(SessionAction::Send(reply))
+                    Ok(SessionAction::Send(Box::new(reply)))
                 }
                 SessionState::LogonSent => {
                     // Client side: peer's Logon response → Active.
@@ -201,7 +201,7 @@ impl FixSession {
                     };
                     self.out_seq += 1;
                     self.state = SessionState::Closed;
-                    Ok(SessionAction::Send(reply))
+                    Ok(SessionAction::Send(Box::new(reply)))
                 }
                 SessionState::LogoutSent => {
                     self.state = SessionState::Closed;
@@ -212,9 +212,11 @@ impl FixSession {
                     self.state
                 ))),
             },
-            FixMessage::Heartbeat { .. } => Ok(SessionAction::None),
-            // Business messages (NewOrderSingle, ExecutionReport, ...).
-            _ => Ok(SessionAction::None),
+            // Heartbeats and business messages do not require a session-level response.
+            FixMessage::Heartbeat { .. }
+            | FixMessage::NewOrderSingle { .. }
+            | FixMessage::OrderCancelRequest { .. }
+            | FixMessage::ExecutionReport { .. } => Ok(SessionAction::None),
         }
     }
 
@@ -225,7 +227,7 @@ impl FixSession {
             return None;
         }
         let due = Duration::from_secs(u64::from(self.heart_bt_int));
-        if self.last_sent.is_none_or(|t| t.elapsed() >= due) {
+        if self.last_sent.map_or(true, |t| t.elapsed() >= due) {
             let m = FixMessage::Heartbeat {
                 sender: self.sender.clone(),
                 target: self.target.clone(),
@@ -234,7 +236,7 @@ impl FixSession {
             };
             self.out_seq += 1;
             self.last_sent = Some(Instant::now());
-            return Some(SessionAction::Send(m));
+            return Some(SessionAction::Send(Box::new(m)));
         }
         None
     }
@@ -257,7 +259,7 @@ pub enum SessionAction {
     /// No follow-up action.
     None,
     /// Send this message immediately.
-    Send(FixMessage),
+    Send(Box<FixMessage>),
     /// Issue a `ResendRequest` for `begin..=end`.
     ResendRequest {
         /// Inclusive lower bound.
@@ -315,7 +317,7 @@ mod tests {
         };
         let action = s.on_inbound(&inbound).unwrap();
         match action {
-            SessionAction::Send(FixMessage::Logon { .. }) => {}
+            SessionAction::Send(message) if matches!(*message, FixMessage::Logon { .. }) => {}
             other => panic!("expected Logon, got {other:?}"),
         }
         assert_eq!(s.state(), SessionState::Active);
@@ -342,10 +344,7 @@ mod tests {
             test_req_id: None,
         };
         let action = s.on_inbound(&hb).unwrap();
-        assert_eq!(
-            action,
-            SessionAction::ResendRequest { begin: 2, end: 4 }
-        );
+        assert_eq!(action, SessionAction::ResendRequest { begin: 2, end: 4 });
     }
 
     #[test]
@@ -368,7 +367,7 @@ mod tests {
         };
         let action = s.on_inbound(&logout_in).unwrap();
         match action {
-            SessionAction::Send(FixMessage::Logout { .. }) => {}
+            SessionAction::Send(message) if matches!(*message, FixMessage::Logout { .. }) => {}
             other => panic!("expected Logout reply, got {other:?}"),
         }
         assert_eq!(s.state(), SessionState::Closed);

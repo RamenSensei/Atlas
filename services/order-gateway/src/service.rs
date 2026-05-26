@@ -113,10 +113,14 @@ impl ControlPlane for ControlPlaneSvc {
             .and_then(|s| Side::try_from(s).map_err(|e| Status::invalid_argument(e.to_string())))?;
         let order_type = pb::OrderType::try_from(r.order_type)
             .map_err(|_| Status::invalid_argument("bad order_type"))
-            .and_then(|t| OrderType::try_from(t).map_err(|e| Status::invalid_argument(e.to_string())))?;
+            .and_then(|t| {
+                OrderType::try_from(t).map_err(|e| Status::invalid_argument(e.to_string()))
+            })?;
         let tif = pb::TimeInForce::try_from(r.tif)
             .map_err(|_| Status::invalid_argument("bad tif"))
-            .and_then(|t| TimeInForce::try_from(t).map_err(|e| Status::invalid_argument(e.to_string())))?;
+            .and_then(|t| {
+                TimeInForce::try_from(t).map_err(|e| Status::invalid_argument(e.to_string()))
+            })?;
 
         let price = r
             .price
@@ -131,7 +135,9 @@ impl ControlPlane for ControlPlaneSvc {
 
         let order_id = self.state.next_order_id();
         let now = Timestamp::now();
-        let order = Order::new(order_id, client_id, symbol, side, order_type, tif, price, qty, now);
+        let order = Order::new(
+            order_id, client_id, symbol, side, order_type, tif, price, qty, now,
+        );
 
         let side_label = match side {
             Side::Buy => "buy",
@@ -151,9 +157,9 @@ impl ControlPlane for ControlPlaneSvc {
 
         if let Decision::Rejected(reject) = decision {
             let (reject_reason, rule_id) = match &reject {
-                risk_engine::RiskCheckResult::Rejected { reason, rule_id, .. } => {
-                    (Some(*reason), *rule_id)
-                }
+                risk_engine::RiskCheckResult::Rejected {
+                    reason, rule_id, ..
+                } => (Some(*reason), *rule_id),
                 _ => (None, "Unknown"),
             };
             let reason = reject_reason.unwrap_or(core_types::RejectReason::InternalError);
@@ -163,9 +169,8 @@ impl ControlPlane for ControlPlaneSvc {
                 .with_label_values(&[rule_id, &reason_label])
                 .inc();
 
-            let er = matching_engine::ExecutionReport::rejected(
-                order_id, symbol, side, reason, now,
-            );
+            let er =
+                matching_engine::ExecutionReport::rejected(order_id, symbol, side, reason, now);
 
             if let Some(w) = &self.state.audit_writer {
                 let _ = w.send_event(persistence::AuditEvent {
@@ -193,9 +198,9 @@ impl ControlPlane for ControlPlaneSvc {
         // Match.
         let fx = {
             let mut engine = self.state.engine.lock();
-            engine.place_order(order.clone()).map_err(|e| {
-                Status::internal(format!("engine error: {e}"))
-            })?
+            engine
+                .place_order(order.clone())
+                .map_err(|e| Status::internal(format!("engine error: {e}")))?
         };
 
         // Apply side effects: update ctx positions, book, and publish events.
@@ -268,16 +273,22 @@ impl ControlPlane for ControlPlaneSvc {
         let _ = self.state.book_tx.send(snap);
 
         // The first execution report is returned as `initial_report`.
-        let initial = fx.reports.into_iter().next().ok_or_else(|| {
-            Status::internal("matching produced no execution report")
-        })?;
+        let initial = fx
+            .reports
+            .into_iter()
+            .next()
+            .ok_or_else(|| Status::internal("matching produced no execution report"))?;
 
         let elapsed = started.elapsed().as_secs_f64();
         observability::metrics::ORDER_LATENCY_SECONDS
             .with_label_values(&[&sym_label])
             .observe(elapsed);
 
-        debug!(?order_id, elapsed_us = elapsed * 1e6, "place_order completed");
+        debug!(
+            ?order_id,
+            elapsed_us = elapsed * 1e6,
+            "place_order completed"
+        );
         Ok(Response::new(pb::PlaceOrderResponse {
             order_id: Some(order_id.into()),
             initial_report: Some(initial.into()),
@@ -363,11 +374,8 @@ impl ControlPlane for ControlPlaneSvc {
         let init_msg = book_snapshot_to_pb(&init, symbol);
 
         use futures::stream::StreamExt;
-        let stream = futures::stream::once(async move { Ok(init_msg) }).chain(
-            upstream.map(move |r| {
-                r.map(|s| book_snapshot_to_pb(&s, state.symbol))
-            }),
-        );
+        let stream = futures::stream::once(async move { Ok(init_msg) })
+            .chain(upstream.map(move |r| r.map(|s| book_snapshot_to_pb(&s, state.symbol))));
         Ok(Response::new(Box::pin(stream) as Self::SubscribeBookStream))
     }
 

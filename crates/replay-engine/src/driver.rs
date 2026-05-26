@@ -20,9 +20,10 @@ use crate::error::ReplayError;
 use crate::event::{DomainEvent, EventEnvelope};
 
 /// Pacing policy for replay.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ReplayMode {
     /// No delay; advance as fast as possible (backtest, CI).
+    #[default]
     Deterministic,
     /// Pace by event-timestamp deltas, scaled by `speed`.
     Accelerated {
@@ -33,12 +34,6 @@ pub enum ReplayMode {
     RealTime,
     /// Manual single-step (interactive debugging).
     StepByStep,
-}
-
-impl Default for ReplayMode {
-    fn default() -> Self {
-        Self::Deterministic
-    }
 }
 
 /// Replays events into the (risk + match + book) subsystems to rebuild state.
@@ -110,9 +105,9 @@ impl ReplayDriver {
         match &env.event {
             DomainEvent::MarketTick(me) => {
                 if let market_data::MarketEventKind::Book(bu) = &me.kind {
-                    self.book.apply_update(bu.clone()).map_err(|e| {
-                        ReplayError::Corrupted(format!("book apply: {e}"))
-                    })?;
+                    self.book
+                        .apply_update(bu.clone())
+                        .map_err(|e| ReplayError::Corrupted(format!("book apply: {e}")))?;
                     // Refresh the market snapshot in the risk context.
                     let snap = risk_engine::context::MarketSnapshot {
                         best_bid: self.book.best_bid().map(|(p, _)| p),
@@ -130,18 +125,18 @@ impl ReplayDriver {
                     self.rejected += 1;
                     return Ok(());
                 }
-                let fx = self.engine.place_order(order).map_err(|e| {
-                    ReplayError::Corrupted(format!("match: {e}"))
-                })?;
+                let fx = self
+                    .engine
+                    .place_order(order)
+                    .map_err(|e| ReplayError::Corrupted(format!("match: {e}")))?;
                 for f in &fx.fills {
                     self.fills += 1;
-                    self.ctx
-                        .apply_fill(f.symbol, f.taker_side, f.price, f.qty);
+                    self.ctx.apply_fill(f.symbol, f.taker_side, f.price, f.qty);
                 }
                 for u in fx.book_updates {
-                    self.book.apply_update(u).map_err(|e| {
-                        ReplayError::Corrupted(format!("book apply: {e}"))
-                    })?;
+                    self.book
+                        .apply_update(u)
+                        .map_err(|e| ReplayError::Corrupted(format!("book apply: {e}")))?;
                 }
             }
             DomainEvent::OrderCancelRequested { order_id, .. } => {
@@ -169,24 +164,21 @@ impl ReplayDriver {
         match self.mode {
             ReplayMode::Deterministic | ReplayMode::StepByStep => {}
             ReplayMode::RealTime => {
-                let target = Duration::from_nanos(
-                    (env.ts.nanos() - start_ts).max(0) as u64,
-                );
+                let target = Duration::from_nanos(nanos_since_start(env.ts.nanos(), start_ts));
                 let elapsed = wall_start.elapsed();
                 if target > elapsed {
                     std::thread::sleep(target - elapsed);
                 }
             }
-            ReplayMode::Accelerated { speed } if speed > 0.0 => {
-                let target_ns = ((env.ts.nanos() - start_ts).max(0) as f64) / speed;
-                let target = Duration::from_nanos(target_ns as u64);
-                let elapsed = wall_start.elapsed();
-                if target > elapsed {
-                    std::thread::sleep(target - elapsed);
+            ReplayMode::Accelerated { speed } => {
+                if speed > 0.0 {
+                    let target = Duration::from_nanos(nanos_since_start(env.ts.nanos(), start_ts))
+                        .div_f64(speed);
+                    let elapsed = wall_start.elapsed();
+                    if target > elapsed {
+                        std::thread::sleep(target - elapsed);
+                    }
                 }
-            }
-            ReplayMode::Accelerated { .. } => {
-                // speed <= 0 falls back to Deterministic.
             }
         }
     }
@@ -201,6 +193,10 @@ impl ReplayDriver {
             final_book_checksum: self.book.checksum(),
         }
     }
+}
+
+fn nanos_since_start(event_ts: i64, start_ts: i64) -> u64 {
+    u64::try_from(event_ts.saturating_sub(start_ts).max(0)).unwrap_or(u64::MAX)
 }
 
 /// Aggregate statistics from a replay run (consumed by `BacktestReport` and
@@ -306,23 +302,13 @@ mod tests {
             }),
         };
 
-        let env = EventEnvelope::root(
-            1,
-            Timestamp::zero(),
-            DomainEvent::MarketTick(Box::new(me)),
-        );
+        let env = EventEnvelope::root(1, Timestamp::zero(), DomainEvent::MarketTick(Box::new(me)));
 
         let mut d = fresh_driver();
         d.run(&[env]).unwrap();
-        assert_eq!(
-            d.book.best_bid(),
-            Some((Price::new(100), Qty::new(10)))
-        );
+        assert_eq!(d.book.best_bid(), Some((Price::new(100), Qty::new(10))));
         // RiskContext.markets should also have been updated.
-        assert_eq!(
-            d.ctx.market(&sym()).best_bid,
-            Some(Price::new(100))
-        );
+        assert_eq!(d.ctx.market(&sym()).best_bid, Some(Price::new(100)));
     }
 
     #[test]
@@ -340,7 +326,9 @@ mod tests {
             order_event(3, 2, Side::Buy, 110, 5), // should be rejected
         ];
         let mut d = fresh_driver();
-        d.risk.register(Box::new(risk_engine::rules::KillSwitch)).unwrap();
+        d.risk
+            .register(Box::new(risk_engine::rules::KillSwitch))
+            .unwrap();
         d.run(&events).unwrap();
         assert_eq!(d.stats().rejected, 1);
         assert_eq!(d.stats().fills, 0);

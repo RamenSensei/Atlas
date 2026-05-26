@@ -139,11 +139,7 @@ impl Add for Qty {
     type Output = Self;
     #[inline]
     fn add(self, rhs: Self) -> Self {
-        Self(
-            self.0
-                .checked_add(rhs.0)
-                .expect("Qty addition overflow"),
-        )
+        Self(self.0.checked_add(rhs.0).expect("Qty addition overflow"))
     }
 }
 
@@ -151,11 +147,7 @@ impl Sub for Qty {
     type Output = Self;
     #[inline]
     fn sub(self, rhs: Self) -> Self {
-        Self(
-            self.0
-                .checked_sub(rhs.0)
-                .expect("Qty subtraction overflow"),
-        )
+        Self(self.0.checked_sub(rhs.0).expect("Qty subtraction overflow"))
     }
 }
 

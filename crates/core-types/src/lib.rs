@@ -24,22 +24,22 @@
 #![allow(clippy::must_use_candidate)]
 #![allow(clippy::missing_errors_doc)]
 
-/// Compile-time `Scale` configuration.
-pub mod scale;
-/// Fixed-point price type.
-pub mod price;
-/// Fixed-point quantity type.
-pub mod qty;
-/// Trading-pair identifier.
-pub mod symbol;
-/// Order identifiers.
-pub mod ids;
-/// Timestamps and monotonic clock.
-pub mod time;
 /// Side, order type, time-in-force, and related enums.
 pub mod enums;
 /// Crate-wide error type.
 pub mod error;
+/// Order identifiers.
+pub mod ids;
+/// Fixed-point price type.
+pub mod price;
+/// Fixed-point quantity type.
+pub mod qty;
+/// Compile-time `Scale` configuration.
+pub mod scale;
+/// Trading-pair identifier.
+pub mod symbol;
+/// Timestamps and monotonic clock.
+pub mod time;
 
 pub use enums::{ExecType, OrderType, RejectReason, Side, TimeInForce};
 pub use error::CoreError;
@@ -56,10 +56,10 @@ mod sanity {
 
     #[test]
     fn types_are_reachable_from_crate_root() {
-        let _p = Price::zero();
-        let _q = Qty::zero();
-        let _s: Side = Side::Buy;
-        let _ot: OrderType = OrderType::Limit;
-        let _tif: TimeInForce = TimeInForce::Gtc;
+        assert_eq!(Price::zero().raw(), 0);
+        assert_eq!(Qty::zero().raw(), 0);
+        assert_eq!(Side::Buy.as_char(), 'B');
+        assert!(matches!(OrderType::Limit, OrderType::Limit));
+        assert_eq!(TimeInForce::Gtc, TimeInForce::default());
     }
 }

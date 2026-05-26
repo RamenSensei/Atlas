@@ -54,7 +54,8 @@ impl Pipeline {
             max_abs_qty: Qty::new(1000),
         }))
         .unwrap();
-        risk.register(Box::new(MaxOpenOrders { max: 1000 })).unwrap();
+        risk.register(Box::new(MaxOpenOrders { max: 1000 }))
+            .unwrap();
         risk.register(Box::new(KillSwitch)).unwrap();
 
         Self {
@@ -134,11 +135,11 @@ fn partial_fill_book_residual() {
 #[test]
 fn position_tracking_after_fills() {
     let mut p = Pipeline::new();
-    p.submit(mk(1, Side::Sell, 100, 10));      // maker (external LP), not tracked
-    p.submit(mk(2, Side::Buy, 100, 10));       // taker = this account, buy 10
+    p.submit(mk(1, Side::Sell, 100, 10)); // maker (external LP), not tracked
+    p.submit(mk(2, Side::Buy, 100, 10)); // taker = this account, buy 10
     assert_eq!(p.ctx.position(&sym()).net_qty.raw(), 10);
-    p.submit(mk(3, Side::Sell, 105, 10));      // maker
-    p.submit(mk(4, Side::Buy, 105, 5));        // taker buy 5
+    p.submit(mk(3, Side::Sell, 105, 10)); // maker
+    p.submit(mk(4, Side::Buy, 105, 5)); // taker buy 5
     let pos = p.ctx.position(&sym());
     assert_eq!(pos.net_qty.raw(), 15);
     // weighted avg = (10*100 + 5*105)/15 = 1525/15 = 101 (integer div)
@@ -211,9 +212,7 @@ fn pipeline_qty_conservation_across_many_orders() {
     // Invariant: total taker fills <= total placed.
     assert!(total_taker_filled * 2 <= total_qty_placed);
     // Invariant: book never crosses.
-    if let (Some((bid, _)), Some((ask, _))) =
-        (p.book.best_bid(), p.book.best_ask())
-    {
+    if let (Some((bid, _)), Some((ask, _))) = (p.book.best_bid(), p.book.best_ask()) {
         assert!(bid < ask, "crossed book: bid={bid:?} ask={ask:?}");
     }
 }

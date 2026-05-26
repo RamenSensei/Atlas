@@ -33,14 +33,14 @@
 
 /// `OrderBook` trait and snapshot type.
 pub mod book;
-/// Update events.
-pub mod update;
-/// Level value type and helpers.
-pub mod level;
-/// Order book backends.
-pub mod impls;
 /// Error type.
 pub mod error;
+/// Order book backends.
+pub mod impls;
+/// Level value type and helpers.
+pub mod level;
+/// Update events.
+pub mod update;
 
 pub use book::{BookSnapshot, OrderBook};
 pub use error::BookError;
@@ -56,7 +56,7 @@ mod sanity {
     #[test]
     fn trait_object_works() {
         let book: Box<dyn OrderBook> = Box::new(BTreeBook::new());
-        let _ = book.best_bid();
+        assert_eq!(book.best_bid(), None);
     }
 
     #[test]
@@ -66,7 +66,8 @@ mod sanity {
             side: Side::Buy,
             price: Price::new(100),
             qty: Qty::new(10),
-        });
+        })
+        .unwrap();
         assert_eq!(b.best_bid(), Some((Price::new(100), Qty::new(10))));
     }
 }

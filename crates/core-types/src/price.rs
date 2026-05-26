@@ -24,9 +24,9 @@ use crate::scale::Scale;
 ///
 /// | Value | Scale | Raw units |
 /// |-------|-------|-----------|
-/// | $50,000.12345678 | 8 | 5_000_012_345_678 |
-/// | $100 | 8 | 10_000_000_000 |
-/// | $0.01 | 8 | 1_000_000 |
+/// | $50,000.12345678 | 8 | `5_000_012_345_678` |
+/// | $100 | 8 | `10_000_000_000` |
+/// | $0.01 | 8 | `1_000_000` |
 ///
 /// `#[repr(transparent)]` guarantees the same layout as `i64`, making
 /// `Vec<Price>` ABI-compatible with `Vec<i64>`.
@@ -163,11 +163,7 @@ impl Add for Price {
     /// Adds two prices, panicking on overflow.
     #[inline]
     fn add(self, rhs: Self) -> Self {
-        Self(
-            self.0
-                .checked_add(rhs.0)
-                .expect("Price addition overflow"),
-        )
+        Self(self.0.checked_add(rhs.0).expect("Price addition overflow"))
     }
 }
 
@@ -194,20 +190,14 @@ impl Neg for Price {
 impl AddAssign for Price {
     #[inline]
     fn add_assign(&mut self, rhs: Self) {
-        self.0 = self
-            .0
-            .checked_add(rhs.0)
-            .expect("Price += overflow");
+        self.0 = self.0.checked_add(rhs.0).expect("Price += overflow");
     }
 }
 
 impl SubAssign for Price {
     #[inline]
     fn sub_assign(&mut self, rhs: Self) {
-        self.0 = self
-            .0
-            .checked_sub(rhs.0)
-            .expect("Price -= overflow");
+        self.0 = self.0.checked_sub(rhs.0).expect("Price -= overflow");
     }
 }
 
@@ -217,11 +207,7 @@ impl std::ops::Mul<i64> for Price {
     /// helper for notional calculations (which require rescaling).
     #[inline]
     fn mul(self, rhs: i64) -> Self {
-        Self(
-            self.0
-                .checked_mul(rhs)
-                .expect("Price * i64 overflow"),
-        )
+        Self(self.0.checked_mul(rhs).expect("Price * i64 overflow"))
     }
 }
 
@@ -376,10 +362,7 @@ mod tests {
         book.insert(Price::new(50), 2);
         book.insert(Price::new(200), 3);
         let keys: Vec<_> = book.keys().copied().collect();
-        assert_eq!(
-            keys,
-            vec![Price::new(50), Price::new(100), Price::new(200)]
-        );
+        assert_eq!(keys, vec![Price::new(50), Price::new(100), Price::new(200)]);
     }
 
     #[test]

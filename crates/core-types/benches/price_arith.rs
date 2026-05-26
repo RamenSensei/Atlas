@@ -1,7 +1,7 @@
 //! Criterion micro-benchmarks for `Price` arithmetic and conversions.
 
+use core_types::{scale::Scale, Price, Qty};
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use core_types::{Price, Qty, scale::Scale};
 
 fn bench_price_new(c: &mut Criterion) {
     c.bench_function("price_new", |b| {
@@ -38,17 +38,13 @@ fn bench_price_cmp(c: &mut Criterion) {
     let a = Price::new(1_000_000);
     let b = Price::new(2_000_000);
     c.bench_function("price_cmp", |bn| {
-        bn.iter(|| {
-            black_box(black_box(a).cmp(&black_box(b)))
-        });
+        bn.iter(|| black_box(black_box(a).cmp(&black_box(b))));
     });
 }
 
 fn bench_price_from_decimal(c: &mut Criterion) {
     c.bench_function("price_from_decimal", |b| {
-        b.iter(|| {
-            Price::from_decimal(black_box("50000.12345678"), Scale::new(8)).unwrap()
-        });
+        b.iter(|| Price::from_decimal(black_box("50000.12345678"), Scale::new(8)).unwrap());
     });
 }
 

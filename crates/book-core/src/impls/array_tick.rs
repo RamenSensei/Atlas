@@ -33,7 +33,7 @@ struct SideBook {
 
 impl SideBook {
     fn new(min_price: Price, tick: i64, capacity: usize) -> Self {
-        let bitset_len = (capacity + 63) / 64;
+        let bitset_len = capacity.div_ceil(64);
         Self {
             min_price,
             tick,

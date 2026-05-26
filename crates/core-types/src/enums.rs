@@ -5,9 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Order side.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Side {
     /// Buy (bid).
@@ -65,9 +63,7 @@ impl std::fmt::Display for Side {
 /// | `PostOnly`  | Maker only; rejected if it would cross the book.                |
 /// | `StopLimit` | Becomes a limit order once `stop_price` is touched.             |
 /// | `StopMarket`| Becomes a market order once `stop_price` is touched.            |
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum OrderType {
     /// Limit order.
@@ -111,9 +107,7 @@ impl std::fmt::Display for OrderType {
 /// | `Fok`   | Fill-or-Kill.                                           |
 /// | `Gtd`   | Good-Til-Date; requires an `expire_at` on the order.    |
 /// | `Opg`   | At-the-opening.                                         |
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[repr(u8)]
 pub enum TimeInForce {
     /// Good-Til-Cancel (default).
@@ -134,9 +128,7 @@ pub enum TimeInForce {
 /// Reason an order was rejected.
 ///
 /// Enumerated so dashboards can aggregate reject counts by reason.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum RejectReason {
     /// Price is not on the allowed tick grid.
@@ -168,9 +160,7 @@ pub enum RejectReason {
 }
 
 /// Execution report type, a simplified subset of FIX tag 150.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum ExecType {
     /// Order accepted and resting on book.
@@ -226,7 +216,7 @@ mod tests {
 
     #[test]
     fn tif_default_is_gtc() {
-        let t: TimeInForce = Default::default();
+        let t = TimeInForce::default();
         assert_eq!(t, TimeInForce::Gtc);
     }
 

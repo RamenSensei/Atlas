@@ -158,10 +158,10 @@ pub fn decode_raw(bytes: &[u8]) -> Result<RawMessage, FixError> {
         .map_err(|_| FixError::Malformed("bad BodyLength".into()))?;
 
     // Body spans from `35=` up to (not including) `10=`.
-    let body_start = find_field_start(bytes, tag::MSG_TYPE)
-        .ok_or(FixError::MissingTag(tag::MSG_TYPE))?;
-    let checksum_field_start = find_field_start(bytes, tag::CHECKSUM)
-        .ok_or(FixError::MissingTag(tag::CHECKSUM))?;
+    let body_start =
+        find_field_start(bytes, tag::MSG_TYPE).ok_or(FixError::MissingTag(tag::MSG_TYPE))?;
+    let checksum_field_start =
+        find_field_start(bytes, tag::CHECKSUM).ok_or(FixError::MissingTag(tag::CHECKSUM))?;
     let body_actual = checksum_field_start - body_start;
     if body_actual != stated_body_len {
         return Err(FixError::BadBodyLength {
@@ -276,11 +276,7 @@ mod tests {
 
         // Replace the BodyLength value with "999".
         let val_start = pos + b"9=".len();
-        let soh_at = val_start
-            + bytes[val_start..]
-                .iter()
-                .position(|b| *b == SOH)
-                .unwrap();
+        let soh_at = val_start + bytes[val_start..].iter().position(|b| *b == SOH).unwrap();
         let new_val = b"999";
         let mut new_bytes = Vec::new();
         new_bytes.extend_from_slice(&bytes[..val_start]);
@@ -292,7 +288,7 @@ mod tests {
         // BodyLength is now wrong (which also invalidates the checksum).
         assert!(matches!(
             r,
-            Err(FixError::BadBodyLength { .. }) | Err(FixError::BadChecksum { .. })
+            Err(FixError::BadBodyLength { .. } | FixError::BadChecksum { .. })
         ));
     }
 }

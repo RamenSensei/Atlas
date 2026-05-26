@@ -78,6 +78,7 @@ impl GasConfig {
 /// Gas usage estimator.
 #[derive(Debug, Clone)]
 pub struct GasEstimator {
+    /// Chain and fee configuration used for estimates.
     pub cfg: GasConfig,
 }
 

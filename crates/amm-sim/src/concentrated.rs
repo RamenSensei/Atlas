@@ -72,7 +72,10 @@ impl TickRange {
         if lower >= upper {
             return Err(AmmError::InvalidTickRange { lower, upper });
         }
-        Ok(Self { lower: Tick(lower), upper: Tick(upper) })
+        Ok(Self {
+            lower: Tick(lower),
+            upper: Tick(upper),
+        })
     }
 
     /// Returns whether `price` falls inside the range.
@@ -274,7 +277,10 @@ mod tests {
         // Small `dx`: stays inside `narrow`.
         let dy_narrow = p_narrow.swap_x_to_y(10.0).unwrap();
         let dy_wide = p_wide.swap_x_to_y(10.0).unwrap();
-        assert!((dy_narrow - dy_wide).abs() < 1e-6, "dy_narrow={dy_narrow} dy_wide={dy_wide}");
+        assert!(
+            (dy_narrow - dy_wide).abs() < 1e-6,
+            "dy_narrow={dy_narrow} dy_wide={dy_wide}"
+        );
     }
 
     #[test]

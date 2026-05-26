@@ -27,20 +27,20 @@
 //! Both have [`InMemoryAudit`] / [`InMemoryFillTs`] implementations for tests
 //! and CI runs without external dependencies.
 
+/// ClickHouse implementation.
+pub mod clickhouse;
 /// Error types.
 pub mod error;
-/// Trait definitions.
-pub mod traits;
 /// In-memory implementations (tests).
 pub mod memory;
 /// Postgres implementation.
 pub mod postgres;
-/// ClickHouse implementation.
-pub mod clickhouse;
+/// Trait definitions.
+pub mod traits;
 /// Background writers that decouple the hot path from storage.
 pub mod writer;
 
-pub use clickhouse::{ClickHouseFillStore, ClickHouseConfig};
+pub use clickhouse::{ClickHouseConfig, ClickHouseFillStore};
 pub use error::PersistenceError;
 pub use memory::{InMemoryAudit, InMemoryFillTs};
 pub use postgres::{PostgresAuditStore, PostgresConfig};

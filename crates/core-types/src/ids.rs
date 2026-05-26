@@ -21,9 +21,7 @@ use serde::{Deserialize, Serialize};
 /// - Timestamp: milliseconds since [`EPOCH_MS`]; 42 bits gives ~139 years.
 /// - Shard: machine / instance id (0..1023).
 /// - Seq: per-millisecond sequence (0..4095).
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 #[repr(transparent)]
 pub struct OrderId(u64);
@@ -91,7 +89,7 @@ pub const EPOCH_MS: u64 = 1_704_067_200_000;
 const TS_SHIFT: u32 = 22;
 const SHARD_SHIFT: u32 = 12;
 const SHARD_MASK: u64 = 0x3FF; // 10 bits
-const SEQ_MASK: u64 = 0xFFF;   // 12 bits
+const SEQ_MASK: u64 = 0xFFF; // 12 bits
 
 /// Thread-safe, lock-free [`OrderId`] generator.
 ///
@@ -142,19 +140,15 @@ impl OrderIdGenerator {
             };
 
             let new_packed = (new_ts << 12) | new_seq;
-            match self.last.compare_exchange(
-                prev,
-                new_packed,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => {
-                    let id = (new_ts << TS_SHIFT)
-                        | ((u64::from(self.shard) & SHARD_MASK) << SHARD_SHIFT)
-                        | (new_seq & SEQ_MASK);
-                    return OrderId(id);
-                }
-                Err(_) => continue,
+            if self
+                .last
+                .compare_exchange(prev, new_packed, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                let id = (new_ts << TS_SHIFT)
+                    | ((u64::from(self.shard) & SHARD_MASK) << SHARD_SHIFT)
+                    | (new_seq & SEQ_MASK);
+                return OrderId(id);
             }
         }
     }
@@ -166,7 +160,9 @@ fn current_ms_since_epoch() -> u64 {
     let dur = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time before UNIX epoch");
-    (dur.as_millis() as u64).saturating_sub(EPOCH_MS)
+    u64::try_from(dur.as_millis())
+        .unwrap_or(u64::MAX)
+        .saturating_sub(EPOCH_MS)
 }
 
 /// Client-assigned order id (FIX tag 11).
@@ -188,13 +184,18 @@ impl ClientOrderId {
         }
         let mut bytes = [0u8; 32];
         bytes[..s.len()].copy_from_slice(s.as_bytes());
-        Ok(Self {
-            bytes,
-            len: s.len() as u8,
-        })
+        let len = u8::try_from(s.len()).map_err(|_| crate::error::CoreError::InvalidSymbol {
+            reason: "client_order_id length must fit in u8",
+        })?;
+        Ok(Self { bytes, len })
     }
 
     /// Returns the inner string view.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if the internal invariant is broken. Values built through
+    /// [`ClientOrderId::new`] are copied from a valid UTF-8 `&str`.
     #[must_use]
     pub fn as_str(&self) -> &str {
         std::str::from_utf8(&self.bytes[..self.len as usize])
@@ -215,18 +216,13 @@ impl fmt::Display for ClientOrderId {
 }
 
 impl Serialize for ClientOrderId {
-    fn serialize<S: serde::Serializer>(
-        &self,
-        s: S,
-    ) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_str(self.as_str())
     }
 }
 
 impl<'de> Deserialize<'de> for ClientOrderId {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        d: D,
-    ) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let s = String::deserialize(d)?;
         Self::new(&s).map_err(serde::de::Error::custom)
     }

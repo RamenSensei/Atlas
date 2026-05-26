@@ -149,18 +149,22 @@ impl AuditStore for PostgresAuditStore {
         order_id: OrderId,
     ) -> Result<Vec<AuditEvent>, PersistenceError> {
         let order_id_hex = format!("{:016x}", order_id.raw());
-        let rows: Vec<(i64, String, chrono::DateTime<chrono::Utc>, sqlx::types::Json<serde_json::Value>)> =
-            sqlx::query_as(
-                r#"
+        let rows: Vec<(
+            i64,
+            String,
+            chrono::DateTime<chrono::Utc>,
+            sqlx::types::Json<serde_json::Value>,
+        )> = sqlx::query_as(
+            r#"
                 SELECT event_seq, event_type, occurred_at, payload
                 FROM atlas_order_events
                 WHERE order_id_hex = $1
                 ORDER BY event_seq ASC
                 "#,
-            )
-            .bind(&order_id_hex)
-            .fetch_all(&self.pool)
-            .await?;
+        )
+        .bind(&order_id_hex)
+        .fetch_all(&self.pool)
+        .await?;
 
         // Map rows back to `AuditEvent`. We do not yet round-trip enum metadata
         // through the column; production deployments should normalise that.

@@ -89,9 +89,12 @@ impl ConstantProductPool {
             });
         }
         // shares = sqrt(x * y); compute in u128 to avoid overflow.
-        let product = (initial_x as u128).checked_mul(initial_y as u128).ok_or(
-            AmmError::Overflow { context: "create: x*y" },
-        )?;
+        let product =
+            (initial_x as u128)
+                .checked_mul(initial_y as u128)
+                .ok_or(AmmError::Overflow {
+                    context: "create: x*y",
+                })?;
         let shares = isqrt_u128(product) as i128;
         Ok((
             Self {
@@ -137,14 +140,22 @@ impl ConstantProductPool {
         let fee_complement = (10_000 - self.fee_bps) as i128;
         let amount_in_eff = amount_in
             .checked_mul(fee_complement)
-            .ok_or(AmmError::Overflow { context: "quote fee multiplication" })?
+            .ok_or(AmmError::Overflow {
+                context: "quote fee multiplication",
+            })?
             / 10_000;
-        let num = (self.reserve_y as i128)
+        let num = self
+            .reserve_y
             .checked_mul(amount_in_eff)
-            .ok_or(AmmError::Overflow { context: "quote numerator" })?;
-        let denom = self.reserve_x.checked_add(amount_in_eff).ok_or(
-            AmmError::Overflow { context: "quote denominator" },
-        )?;
+            .ok_or(AmmError::Overflow {
+                context: "quote numerator",
+            })?;
+        let denom = self
+            .reserve_x
+            .checked_add(amount_in_eff)
+            .ok_or(AmmError::Overflow {
+                context: "quote denominator",
+            })?;
         if denom <= 0 {
             return Err(AmmError::InvalidAmount {
                 reason: "denominator non-positive".into(),
@@ -163,14 +174,22 @@ impl ConstantProductPool {
         let fee_complement = (10_000 - self.fee_bps) as i128;
         let amount_in_eff = amount_in
             .checked_mul(fee_complement)
-            .ok_or(AmmError::Overflow { context: "quote fee multiplication" })?
+            .ok_or(AmmError::Overflow {
+                context: "quote fee multiplication",
+            })?
             / 10_000;
-        let num = self.reserve_x.checked_mul(amount_in_eff).ok_or(
-            AmmError::Overflow { context: "quote numerator" },
-        )?;
-        let denom = self.reserve_y.checked_add(amount_in_eff).ok_or(
-            AmmError::Overflow { context: "quote denominator" },
-        )?;
+        let num = self
+            .reserve_x
+            .checked_mul(amount_in_eff)
+            .ok_or(AmmError::Overflow {
+                context: "quote numerator",
+            })?;
+        let denom = self
+            .reserve_y
+            .checked_add(amount_in_eff)
+            .ok_or(AmmError::Overflow {
+                context: "quote denominator",
+            })?;
         if denom <= 0 {
             return Err(AmmError::InvalidAmount {
                 reason: "denominator non-positive".into(),
@@ -184,11 +203,7 @@ impl ConstantProductPool {
     // -------------------------------------------------------------------------
 
     /// Swaps `amount_in` of X for Y, mutating reserves.
-    pub fn swap_x_to_y(
-        &mut self,
-        amount_in: i128,
-        min_out: i128,
-    ) -> Result<SwapResult, AmmError> {
+    pub fn swap_x_to_y(&mut self, amount_in: i128, min_out: i128) -> Result<SwapResult, AmmError> {
         let mid_before = self.mid_price_q64();
         let amount_out = self.quote_x_to_y(amount_in)?;
         if amount_out < min_out {
@@ -207,12 +222,18 @@ impl ConstantProductPool {
         // Fee taken on the input side stays in the X reserve.
         let fee_paid = amount_in * (self.fee_bps as i128) / 10_000;
 
-        self.reserve_x = self.reserve_x.checked_add(amount_in).ok_or(
-            AmmError::Overflow { context: "swap reserve_x" },
-        )?;
-        self.reserve_y = self.reserve_y.checked_sub(amount_out).ok_or(
-            AmmError::Overflow { context: "swap reserve_y" },
-        )?;
+        self.reserve_x = self
+            .reserve_x
+            .checked_add(amount_in)
+            .ok_or(AmmError::Overflow {
+                context: "swap reserve_x",
+            })?;
+        self.reserve_y = self
+            .reserve_y
+            .checked_sub(amount_out)
+            .ok_or(AmmError::Overflow {
+                context: "swap reserve_y",
+            })?;
 
         let mid_after = self.mid_price_q64();
         let price_impact_bps = calc_price_impact_bps(mid_before, mid_after);
@@ -228,15 +249,14 @@ impl ConstantProductPool {
     }
 
     /// Symmetric Y -> X swap.
-    pub fn swap_y_to_x(
-        &mut self,
-        amount_in: i128,
-        min_out: i128,
-    ) -> Result<SwapResult, AmmError> {
+    pub fn swap_y_to_x(&mut self, amount_in: i128, min_out: i128) -> Result<SwapResult, AmmError> {
         let mid_before = self.mid_price_q64();
         let amount_out = self.quote_y_to_x(amount_in)?;
         if amount_out < min_out {
-            return Err(AmmError::SlippageExceeded { min_out, actual: amount_out });
+            return Err(AmmError::SlippageExceeded {
+                min_out,
+                actual: amount_out,
+            });
         }
         if amount_out >= self.reserve_x {
             return Err(AmmError::InsufficientLiquidity {
@@ -245,12 +265,18 @@ impl ConstantProductPool {
             });
         }
         let fee_paid = amount_in * (self.fee_bps as i128) / 10_000;
-        self.reserve_y = self.reserve_y.checked_add(amount_in).ok_or(
-            AmmError::Overflow { context: "swap reserve_y" },
-        )?;
-        self.reserve_x = self.reserve_x.checked_sub(amount_out).ok_or(
-            AmmError::Overflow { context: "swap reserve_x" },
-        )?;
+        self.reserve_y = self
+            .reserve_y
+            .checked_add(amount_in)
+            .ok_or(AmmError::Overflow {
+                context: "swap reserve_y",
+            })?;
+        self.reserve_x = self
+            .reserve_x
+            .checked_sub(amount_out)
+            .ok_or(AmmError::Overflow {
+                context: "swap reserve_x",
+            })?;
         let mid_after = self.mid_price_q64();
         let price_impact_bps = calc_price_impact_bps(mid_before, mid_after);
         Ok(SwapResult {
@@ -279,23 +305,26 @@ impl ConstantProductPool {
             });
         }
         // shares = min(dx/x, dy/y) * total
-        let shares_x = (dx as i128 * self.total_shares) / self.reserve_x;
-        let shares_y = (dy as i128 * self.total_shares) / self.reserve_y;
+        let shares_x = (dx * self.total_shares) / self.reserve_x;
+        let shares_y = (dy * self.total_shares) / self.reserve_y;
         let shares = shares_x.min(shares_y);
         if shares <= 0 {
             return Err(AmmError::InvalidAmount {
                 reason: "insufficient deposit for shares".into(),
             });
         }
-        self.reserve_x = self.reserve_x.checked_add(dx).ok_or(
-            AmmError::Overflow { context: "add_liquidity reserve_x" },
-        )?;
-        self.reserve_y = self.reserve_y.checked_add(dy).ok_or(
-            AmmError::Overflow { context: "add_liquidity reserve_y" },
-        )?;
-        self.total_shares = self.total_shares.checked_add(shares).ok_or(
-            AmmError::Overflow { context: "add_liquidity shares" },
-        )?;
+        self.reserve_x = self.reserve_x.checked_add(dx).ok_or(AmmError::Overflow {
+            context: "add_liquidity reserve_x",
+        })?;
+        self.reserve_y = self.reserve_y.checked_add(dy).ok_or(AmmError::Overflow {
+            context: "add_liquidity reserve_y",
+        })?;
+        self.total_shares = self
+            .total_shares
+            .checked_add(shares)
+            .ok_or(AmmError::Overflow {
+                context: "add_liquidity shares",
+            })?;
         Ok(shares)
     }
 
@@ -332,7 +361,7 @@ fn isqrt_u128(n: u128) -> u128 {
     }
     // Initial guess uses the highest set bit.
     let mut x = n;
-    let mut y = (x + 1) / 2;
+    let mut y = x.div_ceil(2);
     while y < x {
         x = y;
         y = (x + n / x) / 2;

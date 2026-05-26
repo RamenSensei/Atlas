@@ -12,10 +12,9 @@
 
 use once_cell::sync::Lazy;
 use prometheus::{
-    register_counter_vec_with_registry, register_gauge_with_registry,
-    register_histogram_vec_with_registry, register_int_counter_vec_with_registry,
-    register_int_gauge_vec_with_registry, CounterVec, Gauge, HistogramOpts, HistogramVec,
-    IntCounterVec, IntGaugeVec, Registry,
+    register_gauge_with_registry, register_histogram_vec_with_registry,
+    register_int_counter_vec_with_registry, register_int_gauge_vec_with_registry, Gauge,
+    HistogramOpts, HistogramVec, IntCounterVec, IntGaugeVec, Registry,
 };
 
 // =============================================================================
@@ -212,7 +211,3 @@ pub fn force_lazy_init() {
     let _ = &*BOOK_LEVEL_COUNT;
     let _ = &*PROCESS_START_TIME;
 }
-
-// Retains the `CounterVec` import so the compiler resolves the derive sources.
-#[allow(dead_code)]
-fn _placeholder_for_lints(_: CounterVec) {}

@@ -6,6 +6,7 @@
 #![allow(clippy::must_use_candidate)]
 #![allow(clippy::cast_possible_wrap)]
 #![allow(clippy::cast_sign_loss)]
+#![allow(clippy::doc_markdown)]
 
 //! # `replay-engine` — deterministic event-sourced replay.
 //!
@@ -26,16 +27,16 @@
 //! 2. **deterministic** — `replay(events, init_state)` is a pure function.
 //! 3. **monotonic seq** — event ids strictly increasing.
 
+/// Backtest report.
+pub mod backtest;
+/// Replay driver.
+pub mod driver;
+/// Error types.
+pub mod error;
 /// Unified `DomainEvent`.
 pub mod event;
 /// `EventLog` trait and file-backed implementation.
 pub mod log;
-/// Replay driver.
-pub mod driver;
-/// Backtest report.
-pub mod backtest;
-/// Error types.
-pub mod error;
 
 pub use backtest::BacktestReport;
 pub use driver::{ReplayDriver, ReplayMode};

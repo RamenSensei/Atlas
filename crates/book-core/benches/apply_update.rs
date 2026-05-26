@@ -49,8 +49,7 @@ fn bench_apply_array(c: &mut Criterion) {
     let updates = make_random_updates(1000, 42);
     c.bench_function("apply_update/array_tick/1000", |b| {
         b.iter(|| {
-            let mut book =
-                ArrayTickBook::new(Price::zero(), Price::new(1000), Price::new(1));
+            let mut book = ArrayTickBook::new(Price::zero(), Price::new(1000), Price::new(1));
             for u in &updates {
                 let _ = book.apply_update(black_box(u.clone()));
             }
@@ -88,8 +87,7 @@ fn bench_apply_comparison(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("array_tick", n), &updates, |b, ups| {
             b.iter(|| {
-                let mut book =
-                    ArrayTickBook::new(Price::zero(), Price::new(1000), Price::new(1));
+                let mut book = ArrayTickBook::new(Price::zero(), Price::new(1000), Price::new(1));
                 for u in ups {
                     let _ = book.apply_update(u.clone());
                 }

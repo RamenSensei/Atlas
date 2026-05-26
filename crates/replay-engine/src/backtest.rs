@@ -51,15 +51,10 @@ impl BacktestReport {
             0
         } else {
             // total_notional / total_qty is already scale=8.
-            (total_notional / total_qty) as i64
+            i128_to_i64_saturating(total_notional / total_qty)
         };
 
-        let realized_pnl: i128 = driver
-            .ctx
-            .positions
-            .values()
-            .map(|p| p.realized_pnl)
-            .sum();
+        let realized_pnl: i128 = driver.ctx.positions.values().map(|p| p.realized_pnl).sum();
 
         Self {
             generated_at: chrono::Utc::now().to_rfc3339(),
@@ -110,6 +105,14 @@ impl BacktestReport {
             self.final_book_checksum,
         )
     }
+}
+
+fn i128_to_i64_saturating(value: i128) -> i64 {
+    i64::try_from(value).unwrap_or(if value.is_negative() {
+        i64::MIN
+    } else {
+        i64::MAX
+    })
 }
 
 #[cfg(test)]

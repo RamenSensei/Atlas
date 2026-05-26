@@ -22,7 +22,6 @@ use crate::metrics::REGISTRY;
 // =============================================================================
 
 /// Builds an `axum` router exposing `/metrics` and `/healthz`.
-#[must_use]
 pub fn metrics_router() -> Router {
     Router::new()
         .route("/metrics", get(metrics_handler))

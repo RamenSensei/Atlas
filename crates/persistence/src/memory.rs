@@ -19,11 +19,14 @@ use crate::traits::{AuditEvent, AuditStore, FillRecord, FillTimeSeriesStore};
 // InMemoryAudit
 // =============================================================================
 
+type Shared<T> = Arc<Mutex<T>>;
+type KillSwitchHistory = Vec<(bool, String, Option<String>)>;
+
 /// In-memory audit store, intended for tests.
 #[derive(Debug, Clone, Default)]
 pub struct InMemoryAudit {
-    events: Arc<Mutex<Vec<AuditEvent>>>,
-    kill_history: Arc<Mutex<Vec<(bool, String, Option<String>)>>>,
+    events: Shared<Vec<AuditEvent>>,
+    kill_history: Shared<KillSwitchHistory>,
 }
 
 impl InMemoryAudit {
@@ -140,14 +143,20 @@ mod tests {
         let store = InMemoryAudit::new();
         store.write_event(ev(1)).await.unwrap();
         store.write_event(ev(2)).await.unwrap();
-        let hist = store.fetch_order_history(OrderId::from_raw(1)).await.unwrap();
+        let hist = store
+            .fetch_order_history(OrderId::from_raw(1))
+            .await
+            .unwrap();
         assert_eq!(hist.len(), 1);
     }
 
     #[tokio::test]
     async fn in_memory_kill_switch_history() {
         let store = InMemoryAudit::new();
-        store.write_kill_switch(true, "admin", Some("test")).await.unwrap();
+        store
+            .write_kill_switch(true, "admin", Some("test"))
+            .await
+            .unwrap();
         store.write_kill_switch(false, "admin", None).await.unwrap();
         let h = store.kill_history();
         assert_eq!(h.len(), 2);

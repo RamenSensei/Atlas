@@ -40,19 +40,19 @@
 //! - [`gas`] — gas-cost model with L1/L2 presets
 //! - [`slippage`] — price-impact estimation
 
-/// V2 constant-product AMM.
-pub mod cpmm;
 /// V3 concentrated liquidity (simplified).
 pub mod concentrated;
-/// LP positions and impermanent loss.
-pub mod lp;
-/// Gas cost model.
-pub mod gas;
+/// V2 constant-product AMM.
+pub mod cpmm;
 /// Error types.
 pub mod error;
+/// Gas cost model.
+pub mod gas;
+/// LP positions and impermanent loss.
+pub mod lp;
 
 pub use concentrated::{ConcentratedLiquidityPool, Tick, TickRange};
 pub use cpmm::{ConstantProductPool, SwapResult};
 pub use error::AmmError;
 pub use gas::{ChainId, GasConfig, GasEstimator};
-pub use lp::{LpPosition, impermanent_loss_pct};
+pub use lp::{impermanent_loss_pct, LpPosition};

@@ -44,13 +44,13 @@ pub struct LpPosition {
 
 impl LpPosition {
     /// Constructs a position (call after `pool.add_liquidity`).
-    pub fn new(
-        shares: i128,
-        entry_price_q64: u64,
-        initial_x: i128,
-        initial_y: i128,
-    ) -> Self {
-        Self { shares, entry_price_q64, initial_x, initial_y }
+    pub fn new(shares: i128, entry_price_q64: u64, initial_x: i128, initial_y: i128) -> Self {
+        Self {
+            shares,
+            entry_price_q64,
+            initial_x,
+            initial_y,
+        }
     }
 
     /// Current `(x, y)` if the position were withdrawn now.
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn lp_position_in_pool_no_price_change_no_loss() {
-        let (mut pool, shares) = ConstantProductPool::create(1_000, 4_000, 0).unwrap();
+        let (pool, shares) = ConstantProductPool::create(1_000, 4_000, 0).unwrap();
         let entry_price = pool.mid_price_q64();
         let pos = LpPosition::new(shares, entry_price, 1_000, 4_000);
         // No swap, no IL.

@@ -11,11 +11,7 @@ use crate::context::RiskContext;
 use crate::rule::{RiskCheckResult, RiskRule, RuleId, Severity};
 
 #[inline]
-fn reject(
-    rule_id: RuleId,
-    reason: RejectReason,
-    detail: impl Into<String>,
-) -> RiskCheckResult {
+fn reject(rule_id: RuleId, reason: RejectReason, detail: impl Into<String>) -> RiskCheckResult {
     RiskCheckResult::Rejected {
         rule_id,
         reason,

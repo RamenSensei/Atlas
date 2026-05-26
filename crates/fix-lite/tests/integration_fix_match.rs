@@ -61,10 +61,10 @@ fn fix_new_order_decoded_and_placed() {
     let mut engine = MatchingEngine::new(symbol);
     let fx = engine.place_order(order).unwrap();
     assert!(fx.fills.is_empty());
-    assert!(fx.book_updates.iter().any(|u| matches!(
-        u,
-        book_core::BookUpdate::Add { .. }
-    )));
+    assert!(fx
+        .book_updates
+        .iter()
+        .any(|u| matches!(u, book_core::BookUpdate::Add { .. })));
 }
 
 #[test]

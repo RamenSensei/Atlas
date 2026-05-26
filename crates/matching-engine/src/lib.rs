@@ -27,15 +27,17 @@
 #![allow(clippy::cast_possible_wrap)]
 #![allow(clippy::cast_sign_loss)]
 #![allow(clippy::cast_possible_truncation)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::too_many_lines)]
 
-/// `Order` and `OrderState`.
-pub mod order;
-/// `Fill` and `ExecutionReport`.
-pub mod event;
 /// `MatchingEngine` implementation.
 pub mod engine;
 /// Error type.
 pub mod error;
+/// `Fill` and `ExecutionReport`.
+pub mod event;
+/// `Order` and `OrderState`.
+pub mod order;
 
 pub use engine::MatchingEngine;
 pub use error::MatchingError;

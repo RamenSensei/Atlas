@@ -50,10 +50,11 @@ impl Timestamp {
     /// Returns the current wall-clock time.
     #[must_use]
     pub fn now() -> Self {
-        let dur = SystemTime::now()
+        let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("system clock before UNIX_EPOCH");
-        Self(dur.as_nanos() as i64)
+            .map(|duration| nanos_u128_to_i64_saturating(duration.as_nanos()))
+            .unwrap_or(0);
+        Self(nanos)
     }
 
     /// Returns the raw nanosecond count.
@@ -128,12 +129,11 @@ impl Monotonic {
     /// Returns the nanoseconds from `earlier` to `self`, negative if reversed.
     #[must_use]
     pub fn elapsed_since(&self, earlier: Self) -> Nanos {
-        match self.0.checked_duration_since(earlier.0) {
-            Some(d) => d.as_nanos() as Nanos,
-            None => {
-                let neg = earlier.0.duration_since(self.0).as_nanos() as Nanos;
-                -neg
-            }
+        if let Some(duration) = self.0.checked_duration_since(earlier.0) {
+            nanos_u128_to_i64_saturating(duration.as_nanos())
+        } else {
+            nanos_u128_to_i64_saturating(earlier.0.duration_since(self.0).as_nanos())
+                .saturating_neg()
         }
     }
 
@@ -142,6 +142,10 @@ impl Monotonic {
     pub fn elapsed_to_now(self) -> Nanos {
         Self::now().elapsed_since(self)
     }
+}
+
+fn nanos_u128_to_i64_saturating(nanos: u128) -> Nanos {
+    Nanos::try_from(nanos).unwrap_or(Nanos::MAX)
 }
 
 #[cfg(test)]

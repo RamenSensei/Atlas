@@ -74,9 +74,7 @@ impl MatchingEngine {
     /// Best bid price and the number of resting orders at that price.
     #[must_use]
     pub fn best_bid(&self) -> Option<(Price, usize)> {
-        self.bid_levels
-            .last_key_value()
-            .map(|(p, q)| (*p, q.len()))
+        self.bid_levels.last_key_value().map(|(p, q)| (*p, q.len()))
     }
 
     /// Best ask price and the number of resting orders at that price.
@@ -95,7 +93,7 @@ impl MatchingEngine {
 
     /// Submits a new order for matching.
     ///
-    /// Performs basic validation, type-specific pre-checks (PostOnly, FOK),
+    /// Performs basic validation, type-specific pre-checks (`PostOnly`, `FOK`),
     /// matches against the opposing side, and either rests the remainder or
     /// cancels it depending on the order type and TIF.
     pub fn place_order(&mut self, mut order: Order) -> Result<MatchEffects, MatchingError> {
@@ -142,20 +140,18 @@ impl MatchingEngine {
         }
 
         // FOK pre-check.
-        if matches!(order.tif, TimeInForce::Fok)
-            || matches!(order.order_type, OrderType::Fok)
-        {
-            if !self.can_fully_fill(order.side, order.price, order.qty, order.order_type) {
-                fx.push_report(ExecutionReport::rejected(
-                    order.id,
-                    order.symbol,
-                    order.side,
-                    // FIX uses a dedicated reason; we reuse QtyTooLarge.
-                    RejectReason::QtyTooLarge,
-                    order.created_at,
-                ));
-                return Ok(fx);
-            }
+        let is_fok =
+            matches!(order.tif, TimeInForce::Fok) || matches!(order.order_type, OrderType::Fok);
+        if is_fok && !self.can_fully_fill(order.side, order.price, order.qty, order.order_type) {
+            fx.push_report(ExecutionReport::rejected(
+                order.id,
+                order.symbol,
+                order.side,
+                // FIX uses a dedicated reason; we reuse QtyTooLarge.
+                RejectReason::QtyTooLarge,
+                order.created_at,
+            ));
+            return Ok(fx);
         }
 
         // Accepted.
@@ -176,8 +172,8 @@ impl MatchingEngine {
             let should_rest = match (order.order_type, order.tif) {
                 (OrderType::Limit | OrderType::PostOnly, TimeInForce::Gtc | TimeInForce::Day)
                 | (OrderType::StopLimit, _) => true,
-                (OrderType::Market | OrderType::Ioc | OrderType::Fok, _) => false,
-                (_, TimeInForce::Ioc | TimeInForce::Fok) => false,
+                (OrderType::Market | OrderType::Ioc | OrderType::Fok, _)
+                | (_, TimeInForce::Ioc | TimeInForce::Fok) => false,
                 _ => true,
             };
 
@@ -272,23 +268,17 @@ impl MatchingEngine {
             Side::Buy => self
                 .ask_levels
                 .first_key_value()
-                .map_or(false, |(ask, _)| price >= *ask),
+                .is_some_and(|(ask, _)| price >= *ask),
             Side::Sell => self
                 .bid_levels
                 .last_key_value()
-                .map_or(false, |(bid, _)| price <= *bid),
+                .is_some_and(|(bid, _)| price <= *bid),
         }
     }
 
     /// Returns true if the opposing book can fully fill `need` at `price`.
     /// Used for FOK pre-checks.
-    fn can_fully_fill(
-        &self,
-        side: Side,
-        price: Price,
-        need: Qty,
-        order_type: OrderType,
-    ) -> bool {
+    fn can_fully_fill(&self, side: Side, price: Price, need: Qty, order_type: OrderType) -> bool {
         let mut remaining = need.raw();
         let is_market = matches!(order_type, OrderType::Market);
 
@@ -370,18 +360,15 @@ impl MatchingEngine {
                     Side::Sell => {
                         self.bid_levels.remove(&opp_price);
                     }
-                };
+                }
                 continue;
             };
 
             // Take the maker out so we have an owned mutable copy.
-            let mut maker = match self.orders.remove(&maker_id) {
-                Some(o) => o,
-                None => {
-                    // Stale id; drop and continue.
-                    queue.pop_front();
-                    continue;
-                }
+            let Some(mut maker) = self.orders.remove(&maker_id) else {
+                // Stale id; drop and continue.
+                queue.pop_front();
+                continue;
             };
 
             // Self-trade prevention is left as an exercise; this engine has no
@@ -456,7 +443,7 @@ impl MatchingEngine {
                     Side::Sell => {
                         self.bid_levels.remove(&opp_price);
                     }
-                };
+                }
             }
 
             trace!(taker_id = ?taker.id, taker_remaining = ?taker.remaining(), "matched");
@@ -519,14 +506,7 @@ mod tests {
         Symbol::new("BTC-USD").unwrap()
     }
 
-    fn mk_order(
-        id: u64,
-        client: &str,
-        side: Side,
-        ot: OrderType,
-        price: i64,
-        qty: i64,
-    ) -> Order {
+    fn mk_order(id: u64, client: &str, side: Side, ot: OrderType, price: i64, qty: i64) -> Order {
         Order::new(
             OrderId::from_raw(id),
             ClientOrderId::new(client).unwrap(),
@@ -630,10 +610,7 @@ mod tests {
             .unwrap();
         let total: i64 = fx.fills.iter().map(|f| f.qty.raw()).sum();
         assert_eq!(total, 5);
-        let canceled = fx
-            .reports
-            .iter()
-            .any(|r| r.exec_type == ExecType::Canceled);
+        let canceled = fx.reports.iter().any(|r| r.exec_type == ExecType::Canceled);
         assert!(canceled);
     }
 
@@ -661,10 +638,7 @@ mod tests {
         fok.tif = TimeInForce::Fok;
         let fx = me.place_order(fok).unwrap();
         assert!(fx.fills.is_empty());
-        assert!(fx
-            .reports
-            .iter()
-            .any(|r| r.exec_type == ExecType::Rejected));
+        assert!(fx.reports.iter().any(|r| r.exec_type == ExecType::Rejected));
         assert_eq!(me.best_ask().unwrap().0, Price::new(110));
     }
 
@@ -675,11 +649,8 @@ mod tests {
             .unwrap();
         let po = mk_order(2, "b1", Side::Buy, OrderType::PostOnly, 115, 3);
         let fx = me.place_order(po).unwrap();
-        assert!(fx
-            .reports
-            .iter()
-            .any(|r| r.exec_type == ExecType::Rejected
-                && r.reject_reason == Some(RejectReason::PostOnlyWouldCross)));
+        assert!(fx.reports.iter().any(|r| r.exec_type == ExecType::Rejected
+            && r.reject_reason == Some(RejectReason::PostOnlyWouldCross)));
     }
 
     #[test]
@@ -690,10 +661,7 @@ mod tests {
         assert!(me.best_ask().is_some());
 
         let fx = me.cancel(OrderId::from_raw(1), Timestamp::zero()).unwrap();
-        assert!(fx
-            .reports
-            .iter()
-            .any(|r| r.exec_type == ExecType::Canceled));
+        assert!(fx.reports.iter().any(|r| r.exec_type == ExecType::Canceled));
         assert!(me.best_ask().is_none());
     }
 

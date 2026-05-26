@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use core_types::{ClientOrderId, OrderId, OrderType, Price, Qty, Side, Symbol, TimeInForce, Timestamp};
+use core_types::{
+    ClientOrderId, OrderId, OrderType, Price, Qty, Side, Symbol, TimeInForce, Timestamp,
+};
 
 /// An order from the engine's perspective.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,10 +80,7 @@ impl Order {
     #[must_use]
     #[inline]
     pub fn is_active(&self) -> bool {
-        matches!(
-            self.state,
-            OrderState::New | OrderState::PartiallyFilled
-        )
+        matches!(self.state, OrderState::New | OrderState::PartiallyFilled)
     }
 }
 

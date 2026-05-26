@@ -11,11 +11,7 @@ use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tokio::time::{timeout, Instant};
-use tokio_tungstenite::{
-    connect_async,
-    tungstenite::Message,
-    MaybeTlsStream, WebSocketStream,
-};
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 use tracing::{debug, info, warn};
 
 use book_core::BookUpdate;
@@ -166,10 +162,9 @@ impl CoinbaseSource {
     /// Establishes the WebSocket connection and sends the subscribe frame.
     async fn dial_and_subscribe(&mut self) -> Result<(), MarketDataError> {
         info!(url = %self.cfg.url, products = ?self.cfg.product_ids, "connecting to Coinbase WS");
-        let (ws_stream, response) =
-            connect_async(&self.cfg.url)
-                .await
-                .map_err(|e| MarketDataError::Connection(e.to_string()))?;
+        let (ws_stream, response) = connect_async(&self.cfg.url)
+            .await
+            .map_err(|e| MarketDataError::Connection(e.to_string()))?;
         debug!(status = ?response.status(), "WS handshake response");
 
         let mut ws_stream = ws_stream;
@@ -232,20 +227,14 @@ impl CoinbaseSource {
                 let symbol = Symbol::new(&product_id)
                     .map_err(|e| MarketDataError::Protocol(format!("bad symbol: {e}")))?;
                 for change in changes {
-                    let [side_str, price_str, size_str] = change;
-                    let side = match side_str.as_str() {
+                    let [side_value, price_str, size_str] = change;
+                    let side = match side_value.as_str() {
                         "buy" => Side::Buy,
                         "sell" => Side::Sell,
-                        s => {
-                            return Err(MarketDataError::Protocol(format!(
-                                "unknown side: {s}"
-                            )))
-                        }
+                        s => return Err(MarketDataError::Protocol(format!("unknown side: {s}"))),
                     };
                     let price = Price::from_decimal(&price_str, core_types::Scale::new(8))
-                        .map_err(|e| {
-                            MarketDataError::Protocol(format!("price parse: {e}"))
-                        })?;
+                        .map_err(|e| MarketDataError::Protocol(format!("price parse: {e}")))?;
                     let qty = Qty::from_decimal(&size_str, core_types::Scale::new(8))
                         .map_err(|e| MarketDataError::Protocol(format!("qty parse: {e}")))?;
 
@@ -291,22 +280,17 @@ impl CoinbaseSource {
 
     /// Reads from the socket and returns the next decoded event, reconnecting
     /// on disconnect.
-    async fn pull_next_internal(
-        &mut self,
-    ) -> Option<Result<MarketEvent, MarketDataError>> {
+    async fn pull_next_internal(&mut self) -> Option<Result<MarketEvent, MarketDataError>> {
         loop {
             if let Some(ev) = self.pending.pop_front() {
                 return Some(Ok(ev));
             }
 
-            let ws = match self.ws.as_mut() {
-                Some(w) => w,
-                None => {
-                    if let Err(e) = self.reconnect().await {
-                        return Some(Err(e));
-                    }
-                    continue;
+            let Some(ws) = self.ws.as_mut() else {
+                if let Err(e) = self.reconnect().await {
+                    return Some(Err(e));
                 }
+                continue;
             };
 
             let msg = match timeout(HEARTBEAT_TIMEOUT, ws.next()).await {
@@ -344,7 +328,6 @@ impl CoinbaseSource {
                 Message::Close(frame) => {
                     info!(?frame, "received close frame");
                     self.ws = None;
-                    continue;
                 }
             }
         }
@@ -411,7 +394,9 @@ mod tests {
         let msg: CoinbaseMessage = serde_json::from_str(json).unwrap();
         match msg {
             CoinbaseMessage::L2update {
-                product_id, changes, ..
+                product_id,
+                changes,
+                ..
             } => {
                 assert_eq!(product_id, "BTC-USD");
                 assert_eq!(changes.len(), 2);

@@ -181,11 +181,8 @@ impl EventLog for FileEventLog {
         let mut reader = BufReader::new(f);
         let mut events = Vec::with_capacity(self.count);
 
-        loop {
-            match read_one(&mut reader)? {
-                Some(env) => events.push(env),
-                None => break,
-            }
+        while let Some(env) = read_one(&mut reader)? {
+            events.push(env);
         }
         Ok(events)
     }
