@@ -166,8 +166,8 @@ impl ReplayDriver {
             ReplayMode::RealTime => {
                 let target = Duration::from_nanos(nanos_since_start(env.ts.nanos(), start_ts));
                 let elapsed = wall_start.elapsed();
-                if target > elapsed {
-                    std::thread::sleep(target - elapsed);
+                if let Some(remaining) = target.checked_sub(elapsed) {
+                    std::thread::sleep(remaining);
                 }
             }
             ReplayMode::Accelerated { speed } => {
@@ -175,8 +175,8 @@ impl ReplayDriver {
                     let target = Duration::from_nanos(nanos_since_start(env.ts.nanos(), start_ts))
                         .div_f64(speed);
                     let elapsed = wall_start.elapsed();
-                    if target > elapsed {
-                        std::thread::sleep(target - elapsed);
+                    if let Some(remaining) = target.checked_sub(elapsed) {
+                        std::thread::sleep(remaining);
                     }
                 }
             }

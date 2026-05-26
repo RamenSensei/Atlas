@@ -178,11 +178,11 @@ impl OrderBook for HashHeapBook {
 
     fn snapshot(&self, depth: usize) -> BookSnapshot {
         let mut bids: Vec<(Price, Qty)> = self.bid_qty.iter().map(|(p, q)| (*p, *q)).collect();
-        bids.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        bids.sort_unstable_by_key(|(price, _)| Reverse(*price));
         bids.truncate(depth);
 
         let mut asks: Vec<(Price, Qty)> = self.ask_qty.iter().map(|(p, q)| (*p, *q)).collect();
-        asks.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        asks.sort_unstable_by_key(|(price, _)| *price);
         asks.truncate(depth);
 
         BookSnapshot {

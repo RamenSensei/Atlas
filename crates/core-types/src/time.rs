@@ -53,8 +53,9 @@ impl Timestamp {
     pub fn now() -> Self {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|duration| nanos_u128_to_i64_saturating(duration.as_nanos()))
-            .unwrap_or(0);
+            .map_or(0, |duration| {
+                nanos_u128_to_i64_saturating(duration.as_nanos())
+            });
         Self(nanos)
     }
 
