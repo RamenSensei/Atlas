@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useLocation } from 'react-router-dom';
-import { Github, Moon, Sun } from 'lucide-react';
+import { ExternalLink, Moon, Sun } from 'lucide-react';
 import { useDarkMode } from '@/lib/hooks/useDarkMode';
 import { Tooltip } from '@/components/ui/tooltip';
 import { KillSwitchBadge } from '@/components/domain/KillSwitchBadge';
@@ -55,7 +55,7 @@ export function TopBar(): React.ReactElement {
               'hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100',
             )}
           >
-            <Github className="h-4 w-4" />
+            <ExternalLink className="h-4 w-4" />
           </a>
         </Tooltip>
 

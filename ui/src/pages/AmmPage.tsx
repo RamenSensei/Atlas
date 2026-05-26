@@ -292,7 +292,7 @@ function CurveChart({
             width={64}
           />
           <RTooltip
-            formatter={(v: number) => formatNumber(v)}
+            formatter={(v: unknown) => formatNumber(Number(v ?? 0))}
             labelFormatter={(v) => `x = ${formatNumber(v as number)}`}
           />
           <Area
@@ -634,7 +634,10 @@ function LpTab(): React.ReactElement {
                     width={48}
                   />
                   <RTooltip
-                    formatter={(v: number, name) => [v.toFixed(3), String(name).toUpperCase()]}
+                    formatter={(v: unknown, name) => [
+                      Number(v ?? 0).toFixed(3),
+                      String(name).toUpperCase(),
+                    ]}
                     labelFormatter={(v) => `ratio ${(v as number).toFixed(2)}×`}
                   />
                   <Line

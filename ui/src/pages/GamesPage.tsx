@@ -112,7 +112,7 @@ function RegretMatchingSection(): React.ReactElement {
                     width={48}
                   />
                   <RTooltip
-                    formatter={(v: number) => v.toFixed(4)}
+                    formatter={(v: unknown) => Number(v ?? 0).toFixed(4)}
                     labelFormatter={(v) => `step ${v}`}
                   />
                   <Line
@@ -386,7 +386,7 @@ function CournotSection(): React.ReactElement {
                 width={48}
               />
               <RTooltip
-                formatter={(v: number) => v.toFixed(2)}
+                formatter={(v: unknown) => Number(v ?? 0).toFixed(2)}
                 labelFormatter={(v) => `N = ${v}`}
               />
               <Line
