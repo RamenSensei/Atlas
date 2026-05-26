@@ -190,6 +190,10 @@ make dev
 # control plane http://localhost:9091
 # ai gateway    http://localhost:9095
 
+# Market data defaults to a deterministic synthetic BTC-USD feed for repeatable
+# local tests. Use Coinbase Exchange level2_batch when you want a live public feed.
+ORDER_GATEWAY_MARKET_DATA_SOURCE=coinbase make dev
+
 # Stop everything
 make dev-stop
 ```
@@ -202,7 +206,8 @@ make compose-up
 
 # Start the Rust order gateway
 cargo run --release --bin order-gateway -- \
-  --addr 127.0.0.1:50051 --metrics-addr 127.0.0.1:9092
+  --addr 127.0.0.1:50051 --metrics-addr 127.0.0.1:9092 \
+  --market-data-source synthetic
 
 # Start the ai-gateway
 make ai-gateway-run

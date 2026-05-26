@@ -18,7 +18,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use tokio::sync::broadcast;
 
-use book_core::{BTreeBook, OrderBook};
+use book_core::{BTreeBook, BookUpdate, OrderBook};
 use core_types::{OrderId, OrderIdGenerator, Symbol};
 use matching_engine::{ExecutionReport, Fill, MatchingEngine};
 use persistence::{AuditWriterHandle, FillWriterHandle};
@@ -99,6 +99,51 @@ impl EngineState {
     /// Returns the latest order-book snapshot (top 50 levels).
     pub fn book_snapshot(&self) -> book_core::BookSnapshot {
         self.book.lock().snapshot(50)
+    }
+
+    /// Applies a batch of book updates to the shared snapshot book.
+    pub fn apply_book_updates<I>(&self, updates: I)
+    where
+        I: IntoIterator<Item = BookUpdate>,
+    {
+        let mut book = self.book.lock();
+        for update in updates {
+            let _ = book.apply_update(update);
+        }
+    }
+
+    /// Applies one book update to the shared snapshot book.
+    pub fn apply_book_update(&self, update: BookUpdate) {
+        self.apply_book_updates(std::iter::once(update));
+    }
+
+    /// Publishes the current book snapshot and refreshes book gauges.
+    pub fn publish_book_snapshot(&self) -> book_core::BookSnapshot {
+        let snap = self.book_snapshot();
+        self.record_book_metrics(&snap);
+        let _ = self.book_tx.send(snap.clone());
+        snap
+    }
+
+    /// Refreshes best-price and level-count metrics from a snapshot.
+    pub fn record_book_metrics(&self, snap: &book_core::BookSnapshot) {
+        let sym_label = self.symbol.as_str().to_string();
+        if let Some(b) = snap.bids.first() {
+            observability::metrics::BOOK_BEST_BID
+                .with_label_values(&[&sym_label])
+                .set(b.price.raw());
+        }
+        if let Some(a) = snap.asks.first() {
+            observability::metrics::BOOK_BEST_ASK
+                .with_label_values(&[&sym_label])
+                .set(a.price.raw());
+        }
+        observability::metrics::BOOK_LEVEL_COUNT
+            .with_label_values(&[&sym_label, "bid"])
+            .set(snap.bids.len() as i64);
+        observability::metrics::BOOK_LEVEL_COUNT
+            .with_label_values(&[&sym_label, "ask"])
+            .set(snap.asks.len() as i64);
     }
 
     /// Returns a fresh `OrderId`.

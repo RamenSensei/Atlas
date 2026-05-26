@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownRight, ArrowUpRight, CircleAlert, Cpu, Clock, Receipt } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, CircleAlert, Clock, Database, Receipt } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { MetricCard } from '@/components/domain/MetricCard';
@@ -130,6 +130,39 @@ export function DashboardPage(): React.ReactElement {
         <div className="space-y-4">
           <Card>
             <CardHeader>
+              <CardTitle>Market data</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                <Row
+                  label="Status"
+                  value={
+                    metrics.data ? (
+                      metrics.data.market_data_connected ? (
+                        <Badge variant="success">Connected</Badge>
+                      ) : (
+                        <Badge variant="outline">Disconnected</Badge>
+                      )
+                    ) : (
+                      <Skeleton className="h-4 w-20" />
+                    )
+                  }
+                />
+                <Row label="Source" value={metrics.data?.market_data_source ?? '—'} />
+                <Row label="Venue" value={metrics.data?.market_data_venue ?? '—'} />
+                <Row label="Symbol" value={metrics.data?.market_data_symbol ?? '—'} />
+                <Row
+                  label="Events"
+                  value={
+                    metrics.data ? formatCompact(metrics.data.market_data_events_total ?? 0) : '—'
+                  }
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle>Risk posture</CardTitle>
             </CardHeader>
             <CardContent>
@@ -211,7 +244,7 @@ export function DashboardPage(): React.ReactElement {
               ) : (
                 <Empty
                   size="sm"
-                  icon={<Cpu className="h-4 w-4" />}
+                  icon={<Database className="h-4 w-4" />}
                   title="No service info"
                   description="Start the control-plane to populate."
                 />

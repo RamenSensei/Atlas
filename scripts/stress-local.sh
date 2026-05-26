@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ -d /opt/homebrew/bin ]]; then
+    export PATH="/opt/homebrew/bin:$PATH"
+fi
+
 DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 STACK_LOG="$DEV_DIR/stress-stack.log"
@@ -13,6 +17,7 @@ STACK_PID=""
 
 export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/venv}"
 export AI_GATEWAY_UV_PROJECT_ENVIRONMENT="${AI_GATEWAY_UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/ai-gateway-venv}"
 export STRESS_ORDERS="${STRESS_ORDERS:-2500}"
@@ -481,6 +486,16 @@ async def main() -> None:
         f"orders={ORDERS}, concurrency={CONCURRENCY}, reads={READS}, "
         f"ai_requests={AI_REQUESTS}, race_orders={RACE_ORDERS}, race_toggles={RACE_TOGGLES}"
     )
+    metrics = await get("/api/v1/metrics/summary")
+    require_status(metrics, {200}, "initial metrics")
+    if not isinstance(metrics.json_body, dict) or not metrics.json_body.get("market_data_connected"):
+        raise AssertionError(f"market data should be connected before stress: {metrics.json_body}")
+    if metrics.json_body.get("market_data_events_total", 0) <= 0:
+        raise AssertionError(f"market data should emit events before stress: {metrics.json_body}")
+    book = await get("/api/v1/book/snapshot?symbol=BTC-USD&depth=50")
+    require_status(book, {200}, "initial book")
+    if not isinstance(book.json_body, dict) or not book.json_body.get("bids") or not book.json_body.get("asks"):
+        raise AssertionError(f"market data should seed a two-sided book: {book.json_body}")
     await edge_cases()
     await order_burst()
     await read_burst()

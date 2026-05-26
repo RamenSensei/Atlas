@@ -90,10 +90,13 @@ impl SyntheticSource {
         } else {
             Side::Sell
         };
-        let jitter = self
-            .rng
-            .gen_range(-self.cfg.price_jitter..=self.cfg.price_jitter);
-        let price = Price::new(self.cfg.mid_price.raw() + jitter * self.cfg.tick.raw());
+        let max_offset = self.cfg.price_jitter.max(1);
+        let offset = self.rng.gen_range(1..=max_offset);
+        let signed_offset = match side {
+            Side::Buy => -offset,
+            Side::Sell => offset,
+        };
+        let price = Price::new(self.cfg.mid_price.raw() + signed_offset * self.cfg.tick.raw());
         let qty = Qty::new(
             self.rng
                 .gen_range(self.cfg.min_qty.raw()..=self.cfg.max_qty.raw()),

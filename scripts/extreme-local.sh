@@ -11,6 +11,10 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ -d /opt/homebrew/bin ]]; then
+    export PATH="/opt/homebrew/bin:$PATH"
+fi
+
 DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 STACK_LOG="$DEV_DIR/extreme-stack.log"
@@ -19,6 +23,7 @@ REPLAY_EXTREME_LOG="$ROOT_DIR/data/replay/extreme-${BASHPID:-$$}.csv"
 
 export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/venv}"
 export AI_GATEWAY_UV_PROJECT_ENVIRONMENT="${AI_GATEWAY_UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/ai-gateway-venv}"
 export EXTREME_ORDERS="${EXTREME_ORDERS:-6000}"
@@ -599,6 +604,11 @@ async def main() -> None:
     metrics = require_dict(await get("/api/v1/metrics/summary"), "initial metrics")
     if metrics.get("source") != "live":
         raise AssertionError(f"fresh metrics must be live, not demo: {metrics}")
+    if not metrics.get("market_data_connected") or metrics.get("market_data_events_total", 0) <= 0:
+        raise AssertionError(f"market data should be connected before extreme run: {metrics}")
+    book = require_dict(await get("/api/v1/book/snapshot?symbol=BTC-USD&depth=50"), "initial market data book")
+    if not book.get("bids") or not book.get("asks"):
+        raise AssertionError(f"market data should seed a two-sided book: {book}")
 
     await trading_edges()
     print("  ok: trading/risk/fills boundary matrix")

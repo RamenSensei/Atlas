@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CircleAlert, Trash2 } from 'lucide-react';
+import { CircleAlert, Radio, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -96,7 +96,16 @@ export function TradingPage(): React.ReactElement {
     refetchInterval: 2000,
   });
 
+  const metrics = useQuery({
+    queryKey: ['metrics-summary-trading'],
+    queryFn: ({ signal }) => api.metricsSummary({ signal }),
+    refetchInterval: 5000,
+  });
+
   const liveOk = !book.isError && !!book.data;
+  const feedSource = metrics.data?.market_data_source ?? 'none';
+  const feedVenue = metrics.data?.market_data_venue ?? 'unknown';
+  const feedConnected = metrics.data?.market_data_connected ?? false;
 
   const handlePlaced = React.useCallback(
     (response: PlaceOrderResponse, request: PlaceOrderRequest) => {
@@ -136,6 +145,13 @@ export function TradingPage(): React.ReactElement {
                 )}
               />
               {liveOk ? 'Live' : 'Offline'}
+            </Badge>
+            <Badge
+              variant={feedConnected ? 'success' : 'outline'}
+              className="hidden font-mono text-[11px] md:inline-flex"
+            >
+              <Radio className="h-3 w-3" />
+              {feedSource}/{feedVenue}
             </Badge>
           </div>
         }

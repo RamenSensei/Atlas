@@ -71,7 +71,13 @@ GET  /api/v1/metrics/summary
        orders_total, fills_total, rejects_total,
        kill_switch_on: bool,
        p99_latency_us,
-       orders_per_min: [{ ts, value }, ...]
+       orders_per_min: [{ ts, value }, ...],
+       source: "live"|"demo",
+       market_data_source,
+       market_data_venue,
+       market_data_symbol,
+       market_data_connected: bool,
+       market_data_events_total
      }
 ```
 

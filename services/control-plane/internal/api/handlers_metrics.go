@@ -11,6 +11,7 @@ package api
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -32,6 +33,12 @@ type metricsSummaryResponse struct {
 	P99LatencyUs int64          `json:"p99_latency_us"`
 	OrdersPerMin []ordersPerMin `json:"orders_per_min"`
 	Source       string         `json:"source"` // "live" | "demo"
+
+	MarketDataSource      string `json:"market_data_source"`
+	MarketDataVenue       string `json:"market_data_venue"`
+	MarketDataSymbol      string `json:"market_data_symbol"`
+	MarketDataConnected   bool   `json:"market_data_connected"`
+	MarketDataEventsTotal int64  `json:"market_data_events_total"`
 }
 
 // ordersPerMin is one point in the sparkline.
@@ -81,10 +88,15 @@ func (h *Handlers) tryLiveMetrics(ctx context.Context) (metricsSummaryResponse, 
 	if res.StatusCode >= 400 {
 		return metricsSummaryResponse{}, false
 	}
-	parsed := parsePrometheusBody(res.Body)
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return metricsSummaryResponse{}, false
+	}
+	parsed := parsePrometheusBody(bytes.NewReader(raw))
 	if len(parsed) == 0 {
 		return metricsSummaryResponse{}, false
 	}
+	md := parseMarketDataInfo(bytes.NewReader(raw))
 
 	out := metricsSummaryResponse{
 		OrdersTotal:  int64(parsed["atlas_orders_placed_total"]),
@@ -96,6 +108,12 @@ func (h *Handlers) tryLiveMetrics(ctx context.Context) (metricsSummaryResponse, 
 		P99LatencyUs: int64(parsed["atlas_order_latency_seconds:0.99"] * 1_000_000),
 		Source:       "live",
 		OrdersPerMin: sparklineFromCounter(int64(parsed["atlas_orders_placed_total"])),
+
+		MarketDataSource:      md.Source,
+		MarketDataVenue:       md.Venue,
+		MarketDataSymbol:      md.Symbol,
+		MarketDataConnected:   parsed["atlas_market_data_up"] >= 0.5,
+		MarketDataEventsTotal: int64(parsed["atlas_market_data_events_total"]),
 	}
 	return out, true
 }
@@ -143,10 +161,9 @@ func parsePrometheusBody(body io.Reader) map[string]float64 {
 			continue
 		}
 
-		if name == "atlas_kill_switch_active" {
+		if name == "atlas_kill_switch_active" || name == "atlas_market_data_up" || name == "atlas_market_data_last_sequence" {
 			// The Rust metric is currently labelled by actor, so multiple time
-			// series can be present. A single active series means the global
-			// kill switch is active.
+			// series can be present. For state gauges, use the highest value.
 			if prev, ok := out[name]; !ok || val > prev {
 				out[name] = val
 			}
@@ -157,14 +174,62 @@ func parsePrometheusBody(body io.Reader) map[string]float64 {
 		}
 		// Capture the {quantile=...} label for summaries.
 		if labels != "" {
-			for _, kv := range strings.Split(labels, ",") {
-				kv = strings.TrimSpace(kv)
-				if strings.HasPrefix(kv, "quantile=") {
-					q := strings.Trim(strings.TrimPrefix(kv, "quantile="), `"`)
-					out[name+":"+q] = val
-				}
+			if q := parsePrometheusLabels(labels)["quantile"]; q != "" {
+				out[name+":"+q] = val
 			}
 		}
+	}
+	return out
+}
+
+type marketDataInfo struct {
+	Source string
+	Venue  string
+	Symbol string
+}
+
+func parseMarketDataInfo(body io.Reader) marketDataInfo {
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 1024*64), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "atlas_market_data_source_info{") {
+			continue
+		}
+		end := strings.Index(line, "}")
+		if end < 0 {
+			continue
+		}
+		fields := strings.Fields(strings.TrimSpace(line[end+1:]))
+		if len(fields) == 0 {
+			continue
+		}
+		value, err := strconv.ParseFloat(fields[0], 64)
+		if err != nil || value <= 0 {
+			continue
+		}
+		labels := parsePrometheusLabels(line[len("atlas_market_data_source_info{"):end])
+		return marketDataInfo{
+			Source: labels["source"],
+			Venue:  labels["venue"],
+			Symbol: labels["symbol"],
+		}
+	}
+	return marketDataInfo{}
+}
+
+func parsePrometheusLabels(labels string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range strings.Split(labels, ",") {
+		kv = strings.TrimSpace(kv)
+		if kv == "" {
+			continue
+		}
+		parts := strings.SplitN(kv, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		out[strings.TrimSpace(parts[0])] = strings.Trim(strings.TrimSpace(parts[1]), `"`)
 	}
 	return out
 }
@@ -180,6 +245,12 @@ func demoMetrics() metricsSummaryResponse {
 		P99LatencyUs: 420,
 		Source:       "demo",
 		OrdersPerMin: randomWalkSparkline(10, 20),
+
+		MarketDataSource:      "demo",
+		MarketDataVenue:       "synthetic",
+		MarketDataSymbol:      defaultSymbol,
+		MarketDataConnected:   false,
+		MarketDataEventsTotal: 0,
 	}
 }
 

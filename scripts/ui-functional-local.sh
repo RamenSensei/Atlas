@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ -d /opt/homebrew/bin ]]; then
+    export PATH="/opt/homebrew/bin:$PATH"
+fi
+
 DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 STACK_LOG="$DEV_DIR/ui-functional-stack.log"
@@ -13,6 +17,7 @@ STACK_PID=""
 
 export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/venv}"
 export AI_GATEWAY_UV_PROJECT_ENVIRONMENT="${AI_GATEWAY_UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/ai-gateway-venv}"
 
@@ -385,6 +390,11 @@ async function main() {
 
   await waitForText('Dashboard');
   await waitForText('Local live');
+  let metrics = await apiJson('GET', '/api/v1/metrics/summary');
+  if (!metrics.market_data_connected || metrics.market_data_events_total <= 0) {
+    throw new Error(`market data is not connected: ${JSON.stringify(metrics)}`);
+  }
+  await waitForText('Market data');
   const routes = [
     ['nav-trading', '/trading', 'Place order'],
     ['nav-risk', '/risk', 'Pre-trade rules'],
@@ -417,7 +427,17 @@ async function main() {
   await selectOption('order-tif', 'order-tif-ioc');
   await selectOption('order-tif', 'order-tif-gtc');
 
-  await fill(tid('order-price'), '188.88', 'buy price');
+  const preBook = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
+  if (!preBook.bids.length || !preBook.asks.length) {
+    throw new Error(`market data did not seed a two-sided book: ${JSON.stringify(preBook)}`);
+  }
+  const buyPrice = Number(((preBook.bids[0][0] + preBook.asks[0][0]) / 2).toFixed(8));
+  const buyPriceText = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(buyPrice);
+
+  await fill(tid('order-price'), String(buyPrice), 'buy price');
   await fill(tid('order-qty'), '0.05', 'buy qty');
   await fill(tid('order-cid'), cid('ufb'), 'buy cid');
   let since = markResponses();
@@ -425,19 +445,19 @@ async function main() {
   await waitForResponse('/api/v1/orders', 'buy order', since);
   await waitForText('Order accepted');
   let book = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
-  if (!book.bids.some(([price]) => Math.abs(price - 188.88) < 1e-9)) {
+  if (!book.bids.some(([price]) => Math.abs(price - buyPrice) < 1e-9)) {
     throw new Error(`buy order missing from live book: ${JSON.stringify(book.bids)}`);
   }
 
   await click(tid('order-side-sell'), 'sell side');
-  await fill(tid('order-price'), '188.88', 'sell price');
+  await fill(tid('order-price'), String(buyPrice), 'sell price');
   await fill(tid('order-qty'), '0.02', 'sell qty');
   await fill(tid('order-cid'), cid('ufs'), 'sell cid');
   since = markResponses();
   await click(tid('order-submit'), 'submit sell');
   await waitForResponse('/api/v1/orders', 'sell order', since);
   await click(tid('trading-tab-recent'), 'recent fills tab');
-  await waitForText('188.88');
+  await waitForText(buyPriceText);
   await click(tid('trading-tab-mine'), 'submitted tab');
   await waitForText('SELL');
   await cdp.send('Page.reload', { ignoreCache: true });
@@ -456,7 +476,7 @@ async function main() {
   await click(tid('risk-apply'), 'apply risk on');
   await waitForResponse('/api/v1/kill-switch', 'risk on', since);
   await waitForText('HALTED');
-  let metrics = await apiJson('GET', '/api/v1/metrics/summary');
+  metrics = await apiJson('GET', '/api/v1/metrics/summary');
   if (metrics.kill_switch_on !== true) throw new Error(`kill switch did not halt backend: ${JSON.stringify(metrics)}`);
 
   await navigate('nav-trading', '/trading', 'Place order');
@@ -632,12 +652,18 @@ async function main() {
   cdp.close();
 }
 
+let failed = false;
 try {
   await main();
   console.log('  ok: browser functional matrix passed');
+} catch (err) {
+  failed = true;
+  console.error(err);
+  process.exitCode = 1;
 } finally {
   if (chrome) chrome.kill();
 }
+if (!failed) process.exit(0);
 NODE
 
 echo "→ UI functional test completed successfully"

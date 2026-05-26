@@ -13,6 +13,10 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ -d /opt/homebrew/bin ]]; then
+    export PATH="/opt/homebrew/bin:$PATH"
+fi
+
 DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 STACK_LOG="$DEV_DIR/e2e-stack.log"
@@ -21,6 +25,7 @@ REPLAY_E2E_LOG="$ROOT_DIR/data/replay/e2e-click-${BASHPID:-$$}.bin"
 
 export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/venv}"
 export AI_GATEWAY_UV_PROJECT_ENVIRONMENT="${AI_GATEWAY_UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/ai-gateway-venv}"
 
@@ -165,6 +170,15 @@ assert ai_version["capabilities"]["regret_matching"] is True, ai_version
 metrics = get("/api/v1/metrics/summary")
 assert isinstance(metrics["orders_per_min"], list) and metrics["orders_per_min"], metrics
 assert metrics["orders_total"] >= 0 and metrics["p99_latency_us"] >= 0, metrics
+for _ in range(40):
+    metrics = get("/api/v1/metrics/summary")
+    if metrics.get("market_data_connected") and metrics.get("market_data_events_total", 0) > 0:
+        break
+    time.sleep(0.25)
+assert metrics["market_data_source"] in {"synthetic", "coinbase"}, metrics
+assert metrics["market_data_symbol"] == "BTC-USD", metrics
+assert metrics["market_data_connected"] is True, metrics
+assert metrics["market_data_events_total"] > 0, metrics
 
 rules = get("/api/v1/risk/rules")
 assert len(rules["rules"]) >= 7, rules
@@ -173,13 +187,17 @@ assert "rejections" in get("/api/v1/risk/recent_rejections?limit=5")
 kill = post("/api/v1/kill-switch", {"on": False, "actor": "e2e"})
 assert kill["ok"] is True and kill["kill_switch"]["on"] is False, kill
 
+pre_book = get("/api/v1/book/snapshot?symbol=BTC-USD&depth=20")
+assert pre_book["bids"] and pre_book["asks"], pre_book
+trade_price = round((pre_book["bids"][0][0] + pre_book["asks"][0][0]) / 2, 8)
+
 cid = f"e2e-buy-{int(time.time() * 1000)}"
 buy = post("/api/v1/orders", {
     "symbol": "BTC-USD",
     "side": "buy",
     "type": "limit",
     "tif": "gtc",
-    "price": 100.0,
+    "price": trade_price,
     "qty": 1.0,
     "client_order_id": cid,
 })
@@ -187,7 +205,7 @@ assert buy["order_id"] and buy["status"] in {"new", "partial_fill", "fill"}, buy
 
 book = get("/api/v1/book/snapshot?symbol=BTC-USD&depth=20")
 assert book["symbol"] == "BTC-USD" and isinstance(book["bids"], list) and isinstance(book["asks"], list), book
-assert book["bids"] and abs(book["bids"][0][0] - 100.0) < 1e-9, book
+assert book["bids"] and any(abs(level[0] - trade_price) < 1e-9 for level in book["bids"]), book
 unsupported_book_status, _ = request("GET", f"{BASE}/api/v1/book/snapshot?symbol=ETH-USD&depth=20")
 assert unsupported_book_status == 400, unsupported_book_status
 
@@ -196,7 +214,7 @@ sell = post("/api/v1/orders", {
     "side": "sell",
     "type": "limit",
     "tif": "gtc",
-    "price": 99.0,
+    "price": trade_price,
     "qty": 0.4,
     "client_order_id": f"e2e-sell-{int(time.time() * 1000)}",
 })
@@ -646,7 +664,15 @@ async function main() {
 	    await apiJson('POST', '/api/v1/kill-switch', { on: false, actor: 'e2e-ui' });
 	    await navClick('nav-trading', '/trading', 'Place order');
 
-	    const buyPrice = 117.25;
+	    const metrics = await apiJson('GET', '/api/v1/metrics/summary');
+	    if (!metrics.market_data_connected || metrics.market_data_events_total <= 0) {
+	      throw new Error(`market data is not connected for UI trading workflow: ${JSON.stringify(metrics)}`);
+	    }
+	    const preBook = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
+	    if (!preBook.bids.length || !preBook.asks.length) {
+	      throw new Error(`market data did not seed a two-sided book: ${JSON.stringify(preBook)}`);
+	    }
+	    const buyPrice = Number(((preBook.bids[0][0] + preBook.asks[0][0]) / 2).toFixed(8));
 	    const buyCid = `ui-buy-${Date.now()}`;
 	    await fill(tid('order-price'), String(buyPrice), 'order price');
 	    await fill(tid('order-qty'), '0.123', 'order quantity');
@@ -838,11 +864,17 @@ async function main() {
 	  console.log('  ok: browser routes and click-through workflows passed');
 	}
 
+let failed = false;
 try {
   await main();
+} catch (err) {
+  failed = true;
+  console.error(err);
+  process.exitCode = 1;
 } finally {
   if (chrome) chrome.kill();
 }
+if (!failed) process.exit(0);
 NODE
 else
     echo "  skip: Chrome not found; API/UI entrypoint E2E already passed"

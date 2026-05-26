@@ -29,7 +29,6 @@ use tracing::{debug, info};
 
 use atlas_pb::v1 as pb;
 use atlas_pb::v1::control_plane_server::ControlPlane;
-use book_core::OrderBook;
 use core_types::{ClientOrderId, OrderType, Side, Symbol, TimeInForce, Timestamp};
 use matching_engine::Order;
 use risk_engine::Decision;
@@ -210,12 +209,7 @@ impl ControlPlane for ControlPlaneSvc {
                 ctx.apply_fill(f.symbol, f.taker_side, f.price, f.qty);
             }
         }
-        {
-            let mut book = self.state.book.lock();
-            for u in fx.book_updates {
-                let _ = book.apply_update(u);
-            }
-        }
+        self.state.apply_book_updates(fx.book_updates);
 
         observability::metrics::FILLS_PER_ORDER
             .with_label_values(&[&sym_label])
@@ -253,24 +247,7 @@ impl ControlPlane for ControlPlaneSvc {
         }
 
         // Publish a book snapshot and update best bid/ask gauges.
-        let snap = self.state.book_snapshot();
-        if let Some(b) = snap.bids.first() {
-            observability::metrics::BOOK_BEST_BID
-                .with_label_values(&[&sym_label])
-                .set(b.price.raw());
-        }
-        if let Some(a) = snap.asks.first() {
-            observability::metrics::BOOK_BEST_ASK
-                .with_label_values(&[&sym_label])
-                .set(a.price.raw());
-        }
-        observability::metrics::BOOK_LEVEL_COUNT
-            .with_label_values(&[&sym_label, "bid"])
-            .set(snap.bids.len() as i64);
-        observability::metrics::BOOK_LEVEL_COUNT
-            .with_label_values(&[&sym_label, "ask"])
-            .set(snap.asks.len() as i64);
-        let _ = self.state.book_tx.send(snap);
+        self.state.publish_book_snapshot();
 
         // Return the latest report for the submitted order. The first report
         // is only the accepted ack; a crossing order has a later fill/partial
@@ -319,16 +296,11 @@ impl ControlPlane for ControlPlaneSvc {
         let fx = fx.map_err(|e| Status::not_found(e.to_string()))?;
 
         // Apply BookUpdates.
-        {
-            let mut book = self.state.book.lock();
-            for u in fx.book_updates {
-                let _ = book.apply_update(u);
-            }
-        }
+        self.state.apply_book_updates(fx.book_updates);
         for er in &fx.reports {
             let _ = self.state.exec_tx.send(er.clone());
         }
-        let _ = self.state.book_tx.send(self.state.book_snapshot());
+        self.state.publish_book_snapshot();
 
         let sym_label = self.state.symbol.as_str().to_string();
         observability::metrics::ORDERS_CANCELED_TOTAL

@@ -143,6 +143,11 @@ export interface MetricsSummary {
   p99_latency_us: number;
   orders_per_min: MetricPoint[];
   source?: 'live' | 'demo' | string;
+  market_data_source?: string;
+  market_data_venue?: string;
+  market_data_symbol?: string;
+  market_data_connected?: boolean;
+  market_data_events_total?: number;
 }
 
 // ----- AMM -------------------------------------------------------------------

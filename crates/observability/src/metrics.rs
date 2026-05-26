@@ -173,6 +173,54 @@ pub static BOOK_LEVEL_COUNT: Lazy<IntGaugeVec> = Lazy::new(|| {
 });
 
 // =============================================================================
+// Market-data source metrics
+// =============================================================================
+
+/// Static metadata for the active market-data source.
+pub static MARKET_DATA_SOURCE_INFO: Lazy<IntGaugeVec> = Lazy::new(|| {
+    register_int_gauge_vec_with_registry!(
+        "atlas_market_data_source_info",
+        "Static info for the active market-data source",
+        &["symbol", "source", "venue"],
+        REGISTRY
+    )
+    .expect("register market_data_source_info")
+});
+
+/// Market-data connection state (1 = connected/active, 0 = disconnected).
+pub static MARKET_DATA_UP: Lazy<IntGaugeVec> = Lazy::new(|| {
+    register_int_gauge_vec_with_registry!(
+        "atlas_market_data_up",
+        "1 if the active market-data source is connected or emitting",
+        &["symbol", "source", "venue"],
+        REGISTRY
+    )
+    .expect("register market_data_up")
+});
+
+/// Total normalized market-data events consumed by the gateway.
+pub static MARKET_DATA_EVENTS_TOTAL: Lazy<IntCounterVec> = Lazy::new(|| {
+    register_int_counter_vec_with_registry!(
+        "atlas_market_data_events_total",
+        "Total normalized market-data events consumed by the gateway",
+        &["symbol", "source", "venue", "kind"],
+        REGISTRY
+    )
+    .expect("register market_data_events_total")
+});
+
+/// Last market-data source sequence observed by the gateway.
+pub static MARKET_DATA_LAST_SEQUENCE: Lazy<IntGaugeVec> = Lazy::new(|| {
+    register_int_gauge_vec_with_registry!(
+        "atlas_market_data_last_sequence",
+        "Last market-data source sequence observed by the gateway",
+        &["symbol", "source", "venue"],
+        REGISTRY
+    )
+    .expect("register market_data_last_sequence")
+});
+
+// =============================================================================
 // Process metrics (uptime)
 // =============================================================================
 
@@ -209,5 +257,9 @@ pub fn force_lazy_init() {
     let _ = &*BOOK_BEST_BID;
     let _ = &*BOOK_BEST_ASK;
     let _ = &*BOOK_LEVEL_COUNT;
+    let _ = &*MARKET_DATA_SOURCE_INFO;
+    let _ = &*MARKET_DATA_UP;
+    let _ = &*MARKET_DATA_EVENTS_TOTAL;
+    let _ = &*MARKET_DATA_LAST_SEQUENCE;
     let _ = &*PROCESS_START_TIME;
 }
