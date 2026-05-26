@@ -18,7 +18,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from ai.llm_agents.llm_client import LLMClient, LLMMessage, LLMResponse
@@ -30,7 +30,7 @@ from ai.llm_agents.tools import ToolCall, ToolRegistry, ToolResult
 # =============================================================================
 
 
-class AgentRole(str, Enum):
+class AgentRole(StrEnum):
     """Agent role enum. Subclasses ``str`` so JSON serializes to "microstructure" etc."""
 
     MICROSTRUCTURE = "microstructure"

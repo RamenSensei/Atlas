@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+*.rs text
+*.go text
+*.py text
+*.ts text
+*.tsx text
+*.json text
+*.toml text
+*.yaml text
+*.yml text
+*.md text
+*.proto text
+
+*.lock text eol=lf

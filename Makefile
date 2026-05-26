@@ -27,7 +27,12 @@
 CARGO ?= cargo
 GO ?= go
 PY ?= python3
+UV ?= uv
 DOCKER_COMPOSE ?= docker compose
+UV_PROJECT_ENVIRONMENT ?= $(HOME)/.cache/atlas-mars/venv
+AI_GATEWAY_UV_PROJECT_ENVIRONMENT ?= $(HOME)/.cache/atlas-mars/ai-gateway-venv
+UV_ENV ?= COPYFILE_DISABLE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=$(UV_PROJECT_ENVIRONMENT)
+AI_GATEWAY_UV_ENV ?= COPYFILE_DISABLE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=$(AI_GATEWAY_UV_PROJECT_ENVIRONMENT)
 
 # ANSI escape sequences for colored output. Set NO_COLOR=1 to suppress on
 # unsupported terminals (e.g. raw CI logs).
@@ -44,7 +49,7 @@ COLOR_BLUE  = \033[34m
         go-build go-test go-fmt go-lint \
         py-install py-test py-fmt py-lint \
         ui-install ui-dev ui-build ui-typecheck ui-clean \
-        ai-gateway-install ai-gateway-run \
+        ai-gateway-install ai-gateway-test ai-gateway-run \
         dev dev-stop \
         compose-up compose-down compose-logs \
         proto e2e ci
@@ -66,15 +71,15 @@ help:  ## Show this help
 # -----------------------------------------------------------------------------
 all: build test  ## Build and test everything
 
-build: rust-build go-build  ## Build all languages
+build: rust-build go-build ui-build  ## Build all compiled artifacts
 
-test: rust-test go-test  ## Run all tests
+test: rust-test go-test py-test ai-gateway-test ui-typecheck  ## Run all tests/checks
 
 bench: rust-bench  ## Run all benchmarks
 
 fmt: rust-fmt go-fmt py-fmt  ## Format all code
 
-lint: rust-lint go-lint py-lint  ## Lint all code
+lint: rust-lint go-lint py-lint ui-typecheck  ## Lint/typecheck all code
 
 ci: fmt lint test  ## CI entry point (fmt check + lint + tests)
 
@@ -138,17 +143,17 @@ go-lint:  ## go vet (standard-library lint)
 # Python targets
 # -----------------------------------------------------------------------------
 py-install:  ## Install Python dependencies (uv)
-	@command -v uv >/dev/null 2>&1 || { printf "Install uv first: pip install uv\n"; exit 1; }
-	uv sync
+	@command -v $(UV) >/dev/null 2>&1 || { printf "Install uv first: pip install uv\n"; exit 1; }
+	$(UV_ENV) $(UV) sync --extra dev
 
 py-test:  ## Run Python tests
-	uv run pytest ai/
+	$(UV_ENV) $(UV) run --extra dev pytest ai/tests
 
 py-fmt:  ## Format Python code (ruff format)
-	uv run ruff format ai/
+	$(UV_ENV) $(UV) run --extra dev ruff format ai/ services/ai-gateway/
 
 py-lint:  ## Lint Python (ruff)
-	uv run ruff check ai/
+	$(UV_ENV) $(UV) run --extra dev ruff check ai/ services/ai-gateway/
 
 # -----------------------------------------------------------------------------
 # Frontend (Vite + React + TypeScript)
@@ -174,10 +179,13 @@ ui-clean:  ## Remove frontend build artifacts
 # AI gateway (Python FastAPI; AMM / Web3 / games / LLM committee proxy)
 # -----------------------------------------------------------------------------
 ai-gateway-install:  ## Install ai-gateway python dependencies
-	cd services/ai-gateway && uv pip install -e .
+	cd services/ai-gateway && $(AI_GATEWAY_UV_ENV) $(UV) sync --extra dev
+
+ai-gateway-test:  ## Run ai-gateway tests
+	cd services/ai-gateway && $(AI_GATEWAY_UV_ENV) $(UV) run --extra dev pytest tests
 
 ai-gateway-run:  ## Start the ai-gateway uvicorn server on :9095
-	cd services/ai-gateway && uv run uvicorn app.main:app --host 127.0.0.1 --port 9095 --reload
+	cd services/ai-gateway && $(AI_GATEWAY_UV_ENV) $(UV) run uvicorn app.main:app --host 127.0.0.1 --port 9095 --reload
 
 # -----------------------------------------------------------------------------
 # `make dev` — start the entire local stack

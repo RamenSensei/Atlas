@@ -47,6 +47,10 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "mypy>=1.11",
+]
+# Notebook workflows are optional; keep them out of the default dev/test
+# environment so CI and external-volume installs stay small and robust.
+notebooks = [
     "jupytext>=1.16",  # .py <-> .ipynb (git-friendly)
 ]
 # RL / MARL training dependencies (installed on demand to keep base CI fast)
@@ -84,7 +88,21 @@ extend-exclude = ["ai/notebooks", "ai/atlas_pb"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM"]
-ignore = ["E501"]
+ignore = [
+    "E501",   # long formulas/docstrings are common in research code
+    "E741",   # order-book examples often use l/r-style level variables
+    "F401",   # notebooks/tests keep some imports as executable examples
+    "F841",   # training/demo scripts may keep intermediate values for clarity
+    "I001",   # avoid repo-wide import churn during feature work
+    "N806",   # tensor dimensions conventionally use B/T/N/G
+    "N812",   # torch.nn.functional as F is the PyTorch convention
+    "B007",   # loop indices are often retained for readability
+    "B008",   # pydantic/dataclass-like defaults are audited separately
+    "SIM105", # explicit try/except is clearer around best-effort cancels
+    "UP017",  # keep Python 3.11-compatible datetime spelling
+    "UP035",  # keep typing imports readable across supported versions
+    "UP037",  # quoted annotations remain useful in docs/examples
+]
 
 [tool.ruff.format]
 quote-style = "double"

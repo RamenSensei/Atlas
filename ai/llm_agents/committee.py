@@ -281,7 +281,5 @@ class Committee:
         # Also accept an explicit standalone "VETO" token in upper case.
         if re.search(r'\bVETO\b', text):
             # ... but exclude "no veto" / "not vetoed".
-            if re.search(r'\b(no|not|never|without)\s+veto', text, re.IGNORECASE):
-                return False
-            return True
+            return not re.search(r'\b(no|not|never|without)\s+veto', text, re.IGNORECASE)
         return False

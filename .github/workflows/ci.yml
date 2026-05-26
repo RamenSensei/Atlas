@@ -40,11 +40,29 @@ env:
   RUST_BACKTRACE: short
   # Go tests run with the race detector by default.
   GO_TEST_FLAGS: "-race -count=1"
+  # Stable uv installs across macOS external volumes and Linux CI cache paths.
+  COPYFILE_DISABLE: 1
+  UV_LINK_MODE: copy
 
 # -----------------------------------------------------------------------------
 # Job: Rust toolchain
 # -----------------------------------------------------------------------------
 jobs:
+  hygiene:
+    name: Repository Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject generated cache and OS metadata files
+        run: |
+          bad="$(git ls-files | grep -E '(^|/)(__pycache__|\.pytest_cache)(/|$)|\.pyc$|(^|/)\._|(^|/)\.DS_Store$' || true)"
+          if [ -n "$bad" ]; then
+            echo "Generated files must not be tracked:"
+            echo "$bad"
+            exit 1
+          fi
+
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -129,7 +147,7 @@ jobs:
   # Job: Python AI + ai-gateway
   # -----------------------------------------------------------------------------
   python:
-    name: Python
+    name: Python AI + Gateway
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -142,20 +160,26 @@ jobs:
       - name: Install uv
         run: pip install uv
 
-      - name: Install ai-gateway
-        run: |
-          cd services/ai-gateway
-          uv pip install --system -e .
+      - name: Install AI plane
+        run: uv sync --extra dev
 
-      - name: Lint (ruff)
-        run: |
-          uv pip install --system ruff
-          ruff check ai/ services/ai-gateway/
+      - name: Lint AI plane
+        run: uv run ruff check ai/
+
+      - name: Test AI plane
+        run: uv run pytest ai/tests -q
+
+      - name: Install ai-gateway
+        working-directory: services/ai-gateway
+        run: uv sync --extra dev
+
+      - name: Lint ai-gateway
+        working-directory: services/ai-gateway
+        run: uv run ruff check app tests
 
       - name: Test ai-gateway
-        run: |
-          cd services/ai-gateway
-          python -m pytest tests/ -q
+        working-directory: services/ai-gateway
+        run: uv run pytest tests -q
 
   # -----------------------------------------------------------------------------
   # Job: Frontend (Vite + React + TypeScript)
@@ -172,7 +196,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
@@ -184,3 +208,6 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=moderate
