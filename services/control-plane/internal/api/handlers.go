@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	pb "github.com/atlas-mars/control-plane/internal/pb/atlas/v1"
@@ -48,6 +49,10 @@ type Handlers struct {
 	Version     string
 	GatewayAddr string
 	MetricsURL  string
+
+	activityMu       sync.Mutex
+	recentFills      []fillJSON
+	recentRejections []riskRejection
 }
 
 // HealthHandler reports the health of the control plane, the upstream
@@ -204,6 +209,7 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		ExecType:   report.GetExecType().String(),
 		Remaining:  report.GetRemaining().GetValue(),
 	}
+	h.recordOrderActivity(out.OrderID, clientID, report)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
 }

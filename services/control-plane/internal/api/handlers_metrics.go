@@ -265,27 +265,29 @@ type riskRejection struct {
 	Reason  string    `json:"reason"`
 }
 
-// RiskRecentRejectionsHandler returns a (currently empty) list of recent
-// rejections. We return an empty list rather than 404 to keep the contract
-// simple for the UI.
+// RiskRecentRejectionsHandler returns the newest order rejections observed by
+// this control-plane process.
 func (h *Handlers) RiskRecentRejectionsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed", "method")
 		return
 	}
-	rejs := []riskRejection{}
-	_ = json.NewEncoder(w).Encode(map[string]any{"rejections": rejs})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"rejections": h.snapshotRecentRejections(limitFromQuery(r, 50)),
+	})
 }
 
 // RecentFillsHandler returns the most recent fills emitted by the matching
-// engine. Today we return an empty list; once the persistence layer is
-// wired into the control-plane we'll surface real fills here.
+// engine through order placement responses observed by this control-plane
+// process.
 func (h *Handlers) RecentFillsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed", "method")
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"fills": []any{}})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"fills": h.snapshotRecentFills(limitFromQuery(r, 50)),
+	})
 }

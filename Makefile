@@ -52,7 +52,7 @@ COLOR_BLUE  = \033[34m
         ai-gateway-install ai-gateway-test ai-gateway-run \
         dev dev-stop \
         compose-up compose-down compose-logs \
-        proto e2e stress ci
+        proto e2e stress extreme ci
 
 # -----------------------------------------------------------------------------
 # help — default target; `make` prints the help text
@@ -225,6 +225,10 @@ e2e:  ## Full local end-to-end functional test
 stress:  ## High-concurrency local stress and boundary test
 	@printf "$(COLOR_BLUE)→ High-concurrency local stress test$(COLOR_RESET)\n"
 	bash ./scripts/stress-local.sh
+
+extreme:  ## Full-stack extreme boundary, click, and concurrency test
+	@printf "$(COLOR_BLUE)→ Full-stack extreme verification$(COLOR_RESET)\n"
+	bash ./scripts/extreme-local.sh
 
 # -----------------------------------------------------------------------------
 # Cleanup

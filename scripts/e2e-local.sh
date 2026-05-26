@@ -219,10 +219,15 @@ assert rejected["status"] == "rejected", rejected
 kill = post("/api/v1/kill-switch", {"on": False, "actor": "e2e"})
 assert kill["kill_switch"]["on"] is False, kill
 
-assert "fills" in get("/api/v1/fills/recent?limit=10")
-assert "logs" in get("/api/v1/replay/logs")
-replay = post("/api/v1/replay/run", {"log_name": "demo.bin"})
-assert replay["checksum"] and "final_state" in replay, replay
+recent_fills = get("/api/v1/fills/recent?limit=10")
+assert recent_fills["fills"] and recent_fills["fills"][0]["qty"] > 0, recent_fills
+recent_rejections = get("/api/v1/risk/recent_rejections?limit=10")
+assert recent_rejections["rejections"], recent_rejections
+
+replay_logs = get("/api/v1/replay/logs")
+assert replay_logs["logs"], replay_logs
+replay = post("/api/v1/replay/run", {"log_name": replay_logs["logs"][0]["name"]})
+assert replay["checksum"] and replay["final_state"]["source"] == "local_file", replay
 
 amm_v2 = post("/api/v1/amm/v2/swap", {
     "reserve_x": 1000,
