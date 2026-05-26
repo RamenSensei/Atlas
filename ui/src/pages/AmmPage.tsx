@@ -7,7 +7,6 @@ import {
   Line,
   LineChart,
   ReferenceDot,
-  ResponsiveContainer,
   Tooltip as RTooltip,
   XAxis,
   YAxis,
@@ -21,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
+import { ChartFrame } from '@/components/domain/ChartFrame';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { api, ApiError } from '@/lib/api';
 import {
@@ -278,44 +278,65 @@ function CurveChart({
   });
 
   return (
-    <div className="h-72 w-full">
-      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-        <AreaChart data={points} margin={{ top: 12, right: 24, bottom: 8, left: 8 }}>
-          <defs>
-            <linearGradient id="bondingGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity={0.16} />
-              <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="2 2" />
-          <XAxis
-            dataKey="x"
-            tickFormatter={(v) => formatNumber(v as number)}
-            tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-          />
-          <YAxis
-            tickFormatter={(v) => formatNumber(v as number)}
-            tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-            width={64}
-          />
-          <RTooltip
-            formatter={(v: unknown) => formatNumber(Number(v ?? 0))}
-            labelFormatter={(v) => `x = ${formatNumber(v as number)}`}
-          />
-          <Area
-            type="monotone"
-            dataKey="y"
-            stroke="currentColor"
-            strokeWidth={1.4}
-            fill="url(#bondingGrad)"
-            isAnimationActive={false}
-          />
-          <ReferenceDot x={reserveX} y={reserveY} r={3.5} fill="#22c55e" stroke="white" strokeWidth={1.5} />
-          {newReserveX != null && newReserveY != null ? (
-            <ReferenceDot x={newReserveX} y={newReserveY} r={3.5} fill="#ef4444" stroke="white" strokeWidth={1.5} />
-          ) : null}
-        </AreaChart>
-      </ResponsiveContainer>
+    <div>
+      <ChartFrame height={288}>
+        {({ width, height }) => (
+          <AreaChart
+            width={width}
+            height={height}
+            data={points}
+            margin={{ top: 12, right: 24, bottom: 8, left: 8 }}
+          >
+            <defs>
+              <linearGradient id="bondingGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="currentColor" stopOpacity={0.16} />
+                <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="2 2" />
+            <XAxis
+              dataKey="x"
+              tickFormatter={(v) => formatNumber(v as number)}
+              tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+            />
+            <YAxis
+              tickFormatter={(v) => formatNumber(v as number)}
+              tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+              width={64}
+            />
+            <RTooltip
+              formatter={(v: unknown) => formatNumber(Number(v ?? 0))}
+              labelFormatter={(v) => `x = ${formatNumber(v as number)}`}
+            />
+            <Area
+              type="monotone"
+              dataKey="y"
+              stroke="currentColor"
+              strokeWidth={1.4}
+              fill="url(#bondingGrad)"
+              isAnimationActive={false}
+            />
+            <ReferenceDot
+              x={reserveX}
+              y={reserveY}
+              r={3.5}
+              fill="#22c55e"
+              stroke="white"
+              strokeWidth={1.5}
+            />
+            {newReserveX != null && newReserveY != null ? (
+              <ReferenceDot
+                x={newReserveX}
+                y={newReserveY}
+                r={3.5}
+                fill="#ef4444"
+                stroke="white"
+                strokeWidth={1.5}
+              />
+            ) : null}
+          </AreaChart>
+        )}
+      </ChartFrame>
       <div className="mt-2 flex items-center justify-center gap-4 text-[11px] text-neutral-500 dark:text-neutral-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-green-500" /> before
@@ -626,49 +647,56 @@ function LpTab(): React.ReactElement {
         </CardHeader>
         <CardContent>
           {curve.length > 0 ? (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-                <LineChart data={curve} margin={{ top: 12, right: 24, bottom: 8, left: 8 }}>
-                  <CartesianGrid strokeDasharray="2 2" />
-                  <XAxis
-                    dataKey="ratio"
-                    type="number"
-                    scale="log"
-                    domain={['auto', 'auto']}
-                    tickFormatter={(v) => `${(v as number).toFixed(2)}×`}
-                    tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-                    width={48}
-                  />
-                  <RTooltip
-                    formatter={(v: unknown, name) => [
-                      Number(v ?? 0).toFixed(3),
-                      String(name).toUpperCase(),
-                    ]}
-                    labelFormatter={(v) => `ratio ${(v as number).toFixed(2)}×`}
-                  />
-                  <Line
-                    dataKey="lp"
-                    type="monotone"
-                    stroke="#22c55e"
-                    strokeWidth={1.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    dataKey="hodl"
-                    type="monotone"
-                    stroke="currentColor"
-                    strokeOpacity={0.6}
-                    strokeDasharray="3 3"
-                    strokeWidth={1.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div>
+              <ChartFrame height={288}>
+                {({ width, height }) => (
+                  <LineChart
+                    width={width}
+                    height={height}
+                    data={curve}
+                    margin={{ top: 12, right: 24, bottom: 8, left: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="2 2" />
+                    <XAxis
+                      dataKey="ratio"
+                      type="number"
+                      scale="log"
+                      domain={['auto', 'auto']}
+                      tickFormatter={(v) => `${(v as number).toFixed(2)}×`}
+                      tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                      width={48}
+                    />
+                    <RTooltip
+                      formatter={(v: unknown, name) => [
+                        Number(v ?? 0).toFixed(3),
+                        String(name).toUpperCase(),
+                      ]}
+                      labelFormatter={(v) => `ratio ${(v as number).toFixed(2)}×`}
+                    />
+                    <Line
+                      dataKey="lp"
+                      type="monotone"
+                      stroke="#22c55e"
+                      strokeWidth={1.5}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      dataKey="hodl"
+                      type="monotone"
+                      stroke="currentColor"
+                      strokeOpacity={0.6}
+                      strokeDasharray="3 3"
+                      strokeWidth={1.5}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                )}
+              </ChartFrame>
               <div className="mt-2 flex items-center justify-center gap-4 text-[11px] text-neutral-500 dark:text-neutral-400">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3 bg-green-500" /> LP

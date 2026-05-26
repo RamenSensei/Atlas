@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Area, AreaChart, ResponsiveContainer } from 'recharts';
+import { Area, AreaChart } from 'recharts';
+import { ChartFrame } from './ChartFrame';
 import { cn } from '@/lib/cn';
 
 interface SparklineProps {
@@ -44,16 +45,12 @@ export function Sparkline({
   const stroke = STROKE[intent];
 
   return (
-    <div
-      aria-hidden
-      className={cn(
-        'w-full text-neutral-400 dark:text-neutral-600',
-        className,
-      )}
-      style={{ height }}
+    <ChartFrame
+      height={height}
+      className={cn('text-neutral-400 dark:text-neutral-600', className)}
     >
-      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-        <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
+      {({ width }) => (
+        <AreaChart width={width} height={height} data={points} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={stroke} stopOpacity={0.32} />
@@ -70,7 +67,7 @@ export function Sparkline({
             isAnimationActive={false}
           />
         </AreaChart>
-      </ResponsiveContainer>
-    </div>
+      )}
+    </ChartFrame>
   );
 }

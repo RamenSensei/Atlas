@@ -4,7 +4,6 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ResponsiveContainer,
   Tooltip as RTooltip,
   XAxis,
   YAxis,
@@ -16,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
 import { Empty } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ChartFrame } from '@/components/domain/ChartFrame';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { api, ApiError } from '@/lib/api';
 import {
@@ -99,36 +99,43 @@ function RegretMatchingSection(): React.ReactElement {
       <CardContent>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_300px]">
           {/* Regret curve */}
-          <div className="h-64">
+          <div>
             {result ? (
-              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-                <LineChart data={regretChart} margin={{ top: 8, right: 12, bottom: 8, left: 8 }}>
-                  <CartesianGrid strokeDasharray="2 2" />
-                  <XAxis
-                    dataKey="step"
-                    tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-                  />
-                  <YAxis
-                    scale="log"
-                    domain={['auto', 'auto']}
-                    tickFormatter={(v) => (v as number).toFixed(3)}
-                    tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
-                    width={48}
-                  />
-                  <RTooltip
-                    formatter={(v: unknown) => Number(v ?? 0).toFixed(4)}
-                    labelFormatter={(v) => `step ${v}`}
-                  />
-                  <Line
-                    dataKey="regret"
-                    type="monotone"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <ChartFrame height={256}>
+                {({ width, height }) => (
+                  <LineChart
+                    width={width}
+                    height={height}
+                    data={regretChart}
+                    margin={{ top: 8, right: 12, bottom: 8, left: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="2 2" />
+                    <XAxis
+                      dataKey="step"
+                      tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                    />
+                    <YAxis
+                      scale="log"
+                      domain={['auto', 'auto']}
+                      tickFormatter={(v) => (v as number).toFixed(3)}
+                      tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                      width={48}
+                    />
+                    <RTooltip
+                      formatter={(v: unknown) => Number(v ?? 0).toFixed(4)}
+                      labelFormatter={(v) => `step ${v}`}
+                    />
+                    <Line
+                      dataKey="regret"
+                      type="monotone"
+                      stroke="currentColor"
+                      strokeWidth={1.5}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                )}
+              </ChartFrame>
             ) : (
               <Empty
                 title="No data"
@@ -378,9 +385,14 @@ function CournotSection(): React.ReactElement {
         </p>
       </CardHeader>
       <CardContent>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <LineChart data={points} margin={{ top: 8, right: 24, bottom: 8, left: 8 }}>
+        <ChartFrame height={288}>
+          {({ width, height }) => (
+            <LineChart
+              width={width}
+              height={height}
+              data={points}
+              margin={{ top: 8, right: 24, bottom: 8, left: 8 }}
+            >
               <CartesianGrid strokeDasharray="2 2" />
               <XAxis
                 dataKey="N"
@@ -403,8 +415,8 @@ function CournotSection(): React.ReactElement {
                 isAnimationActive={false}
               />
             </LineChart>
-          </ResponsiveContainer>
-        </div>
+          )}
+        </ChartFrame>
         <div className="mt-4 flex items-center gap-3">
           <Badge variant="outline" monospace>
             q*₂ = {points[0]?.q.toFixed(2)}
