@@ -4,14 +4,23 @@ import { ArrowDownRight, ArrowUpRight, CircleAlert, Clock, Database, Receipt } f
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { MetricCard } from '@/components/domain/MetricCard';
+import {
+  DepthCurveChart,
+  MicrostructureChart,
+  QuantMetricStrip,
+  computeBookQuantMetrics,
+  useRollingMarketSeries,
+} from '@/components/domain/QuantCharts';
 import { Empty } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { api } from '@/lib/api';
 import {
+  formatBps,
   formatCompact,
   formatClock,
   formatMicros,
+  formatPrice,
   formatRelativeTime,
 } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks/useDocumentTitle';
@@ -33,6 +42,13 @@ export function DashboardPage(): React.ReactElement {
     refetchInterval: 4000,
   });
 
+  const book = useQuery({
+    queryKey: ['dashboard-book-snapshot', 'BTC-USD', 50],
+    queryFn: ({ signal }) => api.bookSnapshot('BTC-USD', 50, { signal }),
+    refetchInterval: 1500,
+    refetchOnMount: 'always',
+  });
+
   const system = useQuery({
     queryKey: ['system-info'],
     queryFn: ({ signal }) => api.systemInfo({ signal }),
@@ -50,27 +66,18 @@ export function DashboardPage(): React.ReactElement {
     queryFn: ({ signal }) => api.riskRules({ signal }),
   });
 
-  const spark = React.useMemo(
-    () => metrics.data?.orders_per_min.slice(-10).map((p) => p.value) ?? [],
-    [metrics.data],
-  );
-
-  // Synthesize a delta as the last point vs the average of preceding points.
-  const delta = React.useMemo(() => {
-    if (spark.length < 3) return null;
-    const last = spark[spark.length - 1];
-    const prev = spark.slice(0, -1);
-    if (prev.length === 0 || last === undefined) return null;
-    const avg = prev.reduce((a, b) => a + b, 0) / prev.length;
-    if (avg === 0) return null;
-    return ((last - avg) / avg) * 100;
-  }, [spark]);
+  const quant = React.useMemo(() => computeBookQuantMetrics(book.data, 5), [book.data]);
+  const quantSeries = useRollingMarketSeries(book.data, metrics.data, 90);
+  const latestSample = quantSeries[quantSeries.length - 1];
+  const spreadSeries = quantSeries.map((p) => p.spreadBps);
+  const imbalanceSeries = quantSeries.map((p) => p.imbalancePct);
+  const eventRateSeries = quantSeries.map((p) => p.eventRate);
 
   return (
     <div className="px-6 py-8 sm:px-8">
       <PageHeader
         title="Dashboard"
-        subtitle="Live operational summary of the trading engine and AI gateway."
+        subtitle="Quant view of market data, execution, risk, and system health."
       />
 
       <section
@@ -78,32 +85,66 @@ export function DashboardPage(): React.ReactElement {
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
         <MetricCard
-          label="Orders today"
-          value={formatCompact(metrics.data?.orders_total)}
-          sparkline={spark}
-          delta={delta}
-          deltaSuffix="vs prev window"
+          label="Mid price"
+          value={quant ? formatPrice(quant.mid, { symbol: book.data?.symbol }) : '—'}
+          sparkline={quantSeries.map((p) => p.mid)}
+          helper={book.data?.symbol ?? 'BTC-USD'}
         />
         <MetricCard
-          label="Fills today"
-          value={formatCompact(metrics.data?.fills_total)}
-          sparkline={spark}
+          label="Spread"
+          value={quant ? formatBps(quant.spreadBps, 2) : '—'}
+          sparkline={spreadSeries}
+          helper={quant ? formatPrice(quant.spread, { symbol: book.data?.symbol }) : '—'}
         />
         <MetricCard
-          label="Rejects today"
-          value={formatCompact(metrics.data?.rejects_total)}
-          sparkline={spark.map((v) => v * 0.1)}
+          label="Top-5 imbalance"
+          value={quant ? `${(quant.imbalance * 100).toFixed(1)}%` : '—'}
+          sparkline={imbalanceSeries}
+          helper="bid depth vs ask depth"
         />
         <MetricCard
-          label="p99 latency"
-          value={
-            metrics.data
-              ? formatMicros(metrics.data.p99_latency_us)
-              : '—'
-          }
-          helper="end-to-end order path"
-          sparkline={spark.map((v) => Math.max(50, 200 - v * 0.3))}
+          label="Feed events"
+          value={formatCompact(metrics.data?.market_data_events_total)}
+          helper={latestSample ? `${formatCompact(latestSample.eventRate)}/s` : '—'}
+          sparkline={eventRateSeries}
         />
+      </section>
+
+      <section className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <Card data-testid="quant-microstructure-card">
+          <CardHeader className="flex-row items-center justify-between gap-3">
+            <CardTitle>Quant microstructure</CardTitle>
+            <Badge variant={metrics.data?.market_data_connected ? 'success' : 'outline'}>
+              {metrics.data?.market_data_source ?? 'none'}
+            </Badge>
+          </CardHeader>
+          <CardContent className="p-0">
+            <QuantMetricStrip
+              metrics={quant}
+              symbol={book.data?.symbol ?? 'BTC-USD'}
+              eventRate={latestSample?.eventRate}
+            />
+            <div className="px-4 py-3">
+              <MicrostructureChart
+                data={quantSeries}
+                symbol={book.data?.symbol ?? 'BTC-USD'}
+                height={292}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="depth-curve-card">
+          <CardHeader className="flex-row items-center justify-between gap-3">
+            <CardTitle>L2 depth curve</CardTitle>
+            <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+              {book.dataUpdatedAt ? formatClock(new Date(book.dataUpdatedAt)) : ''}
+            </span>
+          </CardHeader>
+          <CardContent>
+            <DepthCurveChart book={book.data} height={324} />
+          </CardContent>
+        </Card>
       </section>
 
       <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -194,6 +235,18 @@ export function DashboardPage(): React.ReactElement {
                   value={
                     rejections.data ? rejections.data.rejections.length : '—'
                   }
+                />
+                <Row
+                  label="Orders"
+                  value={metrics.data ? formatCompact(metrics.data.orders_total) : '—'}
+                />
+                <Row
+                  label="Fills"
+                  value={metrics.data ? formatCompact(metrics.data.fills_total) : '—'}
+                />
+                <Row
+                  label="p99 latency"
+                  value={metrics.data ? formatMicros(metrics.data.p99_latency_us) : '—'}
                 />
               </div>
             </CardContent>

@@ -395,6 +395,8 @@ async function main() {
     throw new Error(`market data is not connected: ${JSON.stringify(metrics)}`);
   }
   await waitForText('Market data');
+  await waitForText('Quant microstructure');
+  await waitForText('L2 depth curve');
   const routes = [
     ['nav-trading', '/trading', 'Place order'],
     ['nav-risk', '/risk', 'Pre-trade rules'],
@@ -408,6 +410,8 @@ async function main() {
   for (const [testId, route, expected] of routes) await navigate(testId, route, expected);
 
   await navigate('nav-trading', '/trading', 'Place order');
+  await waitForText('Quant microstructure');
+  await waitForText('Microprice');
   await click(tid('trading-symbol-trigger'), 'symbol trigger');
   await waitForExpression(`!!document.querySelector(${JSON.stringify(tid('trading-symbol-BTC-USD'))})`, 'BTC-USD option');
   const ethVisible = await evaluate(`document.body.innerText.includes('ETH-USD')`);

@@ -53,6 +53,8 @@ in Python where the ML/RL ecosystem lives.
 - `ui/` is a Vite + React 18 + TypeScript SPA wired to the control plane
 - Pure neutral palette (no purple, no rainbow); Tailwind + Radix
   primitives; recharts for time series
+- Dashboard and Trading expose quant microstructure views: mid, microprice,
+  spread bps, top-of-book imbalance, feed event rate, and L2 depth curves
 - 9 pages cover the whole platform: Dashboard, Trading, Risk, Replay,
   AMM playground, MEV lab, Game theory, LLM Copilot, About
 

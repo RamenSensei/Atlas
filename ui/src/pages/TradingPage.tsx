@@ -16,6 +16,13 @@ import { BookLadder } from '@/components/domain/BookLadder';
 import { OrderForm } from '@/components/domain/OrderForm';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { DataTable, type Column } from '@/components/domain/DataTable';
+import {
+  DepthCurveChart,
+  MicrostructureChart,
+  QuantMetricStrip,
+  computeBookQuantMetrics,
+  useRollingMarketSeries,
+} from '@/components/domain/QuantCharts';
 import { Empty } from '@/components/ui/empty';
 import { Tooltip } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
@@ -84,8 +91,8 @@ export function TradingPage(): React.ReactElement {
   );
 
   const book = useQuery({
-    queryKey: ['book-snapshot', symbol, 20],
-    queryFn: ({ signal }) => api.bookSnapshot(symbol, 20, { signal }),
+    queryKey: ['book-snapshot', symbol, 50],
+    queryFn: ({ signal }) => api.bookSnapshot(symbol, 50, { signal }),
     refetchInterval: 1500,
     refetchOnMount: 'always',
   });
@@ -106,6 +113,9 @@ export function TradingPage(): React.ReactElement {
   const feedSource = metrics.data?.market_data_source ?? 'none';
   const feedVenue = metrics.data?.market_data_venue ?? 'unknown';
   const feedConnected = metrics.data?.market_data_connected ?? false;
+  const quant = React.useMemo(() => computeBookQuantMetrics(book.data, 5), [book.data]);
+  const quantSeries = useRollingMarketSeries(book.data, metrics.data, 90);
+  const latestSample = quantSeries[quantSeries.length - 1];
 
   const handlePlaced = React.useCallback(
     (response: PlaceOrderResponse, request: PlaceOrderRequest) => {
@@ -239,6 +249,39 @@ export function TradingPage(): React.ReactElement {
           <CardContent />
         </Card>
       </div>
+
+      <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <Card data-testid="trading-quant-card">
+          <CardHeader className="flex-row items-center justify-between gap-3">
+            <CardTitle>Quant microstructure</CardTitle>
+            <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+              {latestSample ? `${latestSample.eventRate.toFixed(0)} ev/s` : ''}
+            </span>
+          </CardHeader>
+          <CardContent className="p-0">
+            <QuantMetricStrip
+              metrics={quant}
+              symbol={symbol}
+              eventRate={latestSample?.eventRate}
+            />
+            <div className="px-4 py-3">
+              <MicrostructureChart data={quantSeries} symbol={symbol} height={260} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="trading-depth-curve-card">
+          <CardHeader className="flex-row items-center justify-between gap-3">
+            <CardTitle>L2 depth curve</CardTitle>
+            <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+              {book.dataUpdatedAt ? formatClock(new Date(book.dataUpdatedAt)) : ''}
+            </span>
+          </CardHeader>
+          <CardContent>
+            <DepthCurveChart book={book.data} height={292} />
+          </CardContent>
+        </Card>
+      </section>
     </div>
   );
 }

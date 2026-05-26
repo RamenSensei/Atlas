@@ -663,6 +663,8 @@ async function main() {
 	  async function verifyTradingClicks() {
 	    await apiJson('POST', '/api/v1/kill-switch', { on: false, actor: 'e2e-ui' });
 	    await navClick('nav-trading', '/trading', 'Place order');
+	    await waitForText('Quant microstructure');
+	    await waitForText('L2 depth curve');
 
 	    const metrics = await apiJson('GET', '/api/v1/metrics/summary');
 	    if (!metrics.market_data_connected || metrics.market_data_events_total <= 0) {
