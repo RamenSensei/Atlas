@@ -23,3 +23,18 @@ func TestHasAnyMetricAllowsZeroValuedLiveSeries(t *testing.T) {
 		t.Fatal("expected zero-valued known metric to count as live")
 	}
 }
+
+func TestParsePrometheusSumsLabelledCounters(t *testing.T) {
+	parsed := parsePrometheusBody(strings.NewReader(`
+atlas_orders_placed_total{symbol="BTC-USD",side="buy"} 7
+atlas_orders_placed_total{symbol="BTC-USD",side="sell"} 11
+atlas_fills_total{symbol="BTC-USD"} 5
+`))
+
+	if got := parsed["atlas_orders_placed_total"]; got != 18 {
+		t.Fatalf("orders total = %v, want 18", got)
+	}
+	if got := parsed["atlas_fills_total"]; got != 5 {
+		t.Fatalf("fills total = %v, want 5", got)
+	}
+}

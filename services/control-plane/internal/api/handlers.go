@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -132,6 +133,13 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clientID := firstNonEmpty(in.ClientOrderID, in.ClientID)
+	if clientID == "" {
+		clientID = fmt.Sprintf("http-%d", time.Now().UnixNano())
+	}
+	if strings.TrimSpace(in.Symbol) == "" {
+		http.Error(w, "missing symbol", http.StatusBadRequest)
+		return
+	}
 	orderType := firstNonEmpty(in.Type, in.OrderType)
 	tifValue := firstNonEmpty(in.TIF, in.TimeInForce)
 
@@ -145,6 +153,26 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad time_in_force", http.StatusBadRequest)
 		return
 	}
+	qtyValue := in.Qty.String()
+	if qtyValue == "" {
+		http.Error(w, "qty required", http.StatusBadRequest)
+		return
+	}
+	if !decimalGreaterThanZero(qtyValue) {
+		http.Error(w, "qty must be positive", http.StatusBadRequest)
+		return
+	}
+	priceValue := in.Price.String()
+	if priceValue == "" {
+		if ot != pb.OrderType_ORDER_TYPE_MARKET {
+			http.Error(w, "price required", http.StatusBadRequest)
+			return
+		}
+		priceValue = "0"
+	} else if ot != pb.OrderType_ORDER_TYPE_MARKET && !decimalGreaterThanZero(priceValue) {
+		http.Error(w, "price must be positive", http.StatusBadRequest)
+		return
+	}
 
 	req := &pb.PlaceOrderRequest{
 		ClientId:  &pb.ClientOrderId{Value: clientID},
@@ -152,8 +180,8 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		Side:      side,
 		OrderType: ot,
 		Tif:       tif,
-		Price:     &pb.Price{Value: in.Price.String()},
-		Qty:       &pb.Qty{Value: in.Qty.String()},
+		Price:     &pb.Price{Value: priceValue},
+		Qty:       &pb.Qty{Value: qtyValue},
 	}
 
 	ctx, cancel := withTimeout(r.Context(), 5*time.Second)
@@ -403,6 +431,11 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func decimalGreaterThanZero(value string) bool {
+	parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	return err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) && parsed > 0
 }
 
 func parseSide(s string) (pb.Side, bool) {

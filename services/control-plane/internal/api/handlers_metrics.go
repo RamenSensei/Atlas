@@ -170,6 +170,8 @@ func parsePrometheusBody(body io.Reader) map[string]float64 {
 			if prev, ok := out[name]; !ok || val > prev {
 				out[name] = val
 			}
+		} else if labels != "" && strings.HasSuffix(name, "_total") {
+			out[name] += val
 		} else {
 			out[name] = val
 		}
