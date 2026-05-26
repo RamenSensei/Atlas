@@ -152,6 +152,51 @@ class PSROPool:
             raise RuntimeError("call update_payoffs first")
         return exploitability_matrix_game(self._payoff_p1, meta, meta)
 
+    def meta_omd(self, **kwargs) -> tuple[np.ndarray, np.ndarray, list[float]]:
+        """
+        Approximate the zero-sum meta-game with optimistic mirror descent.
+
+        This is a first-order alternative to LP-based ``meta_nash`` for larger
+        or frequently refreshed PSRO populations. Keyword arguments are passed
+        to ``ai.game_theory.meta_solvers.OMDConfig``.
+        """
+        if self._payoff_p1 is None:
+            raise RuntimeError("call update_payoffs first")
+        from ai.game_theory.meta_solvers import OMDConfig, optimistic_mirror_descent_zero_sum
+
+        cfg = OMDConfig(**kwargs)
+        return optimistic_mirror_descent_zero_sum(self._payoff_p1, cfg)
+
+    def meta_logit_qre(self, **kwargs) -> tuple[np.ndarray, np.ndarray, float]:
+        """
+        Compute a logit/quantal-response fixed point for the general-sum pool.
+
+        This is useful when tournament payoffs are not exactly zero-sum and an
+        exact Nash computation would be brittle or unnecessarily expensive.
+        Keyword arguments are passed to ``LogitQREConfig``.
+        """
+        if self._payoff_p1 is None or self._payoff_p2 is None:
+            raise RuntimeError("call update_payoffs first")
+        from ai.game_theory.meta_solvers import LogitQREConfig, logit_quantal_response_equilibrium
+
+        cfg = LogitQREConfig(**kwargs)
+        return logit_quantal_response_equilibrium(
+            PayoffMatrix(self._payoff_p1, self._payoff_p2),
+            cfg,
+        )
+
+    def alpharank(self, **kwargs):
+        """
+        AlphaRank-style evolutionary ranking over the current symmetric payoff.
+
+        Keyword arguments are passed to ``alpharank_symmetric``.
+        """
+        if self._payoff_p1 is None:
+            raise RuntimeError("call update_payoffs first")
+        from ai.game_theory.meta_solvers import alpharank_symmetric
+
+        return alpharank_symmetric(self._payoff_p1, **kwargs)
+
     # -------------------------------------------------------------------------
     # Helper: sample a pure opponent from meta (e.g. for BR training)
     # -------------------------------------------------------------------------

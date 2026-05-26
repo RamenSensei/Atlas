@@ -60,6 +60,37 @@ def test_psro_exploitability_zero_at_nash() -> None:
     assert abs(e) < 1e-3
 
 
+def test_psro_modern_meta_solvers_available() -> None:
+    """PSRO pool should expose OMD, QRE, and AlphaRank diagnostics."""
+    pool = PSROPool()
+    pool.add("R")
+    pool.add("P")
+    pool.add("S")
+
+    beats = {("P", "R"), ("S", "P"), ("R", "S")}
+
+    def play(s_i, s_j):
+        if s_i == s_j:
+            return 0.0, 0.0
+        if (s_i, s_j) in beats:
+            return 1.0, -1.0
+        return -1.0, 1.0
+
+    pool.update_payoffs(play, n_episodes=1)
+
+    omd1, omd2, omd_history = pool.meta_omd(iterations=500, history_points=5)
+    qre1, qre2, residual = pool.meta_logit_qre(temperature=0.5, damping=0.5)
+    ar = pool.alpharank(alpha=20.0)
+
+    assert np.allclose(omd1, [1 / 3, 1 / 3, 1 / 3], atol=0.1)
+    assert np.allclose(omd2, [1 / 3, 1 / 3, 1 / 3], atol=0.1)
+    assert omd_history[-1] < 0.3
+    assert np.allclose(qre1, [1 / 3, 1 / 3, 1 / 3], atol=1e-3)
+    assert np.allclose(qre2, [1 / 3, 1 / 3, 1 / 3], atol=1e-3)
+    assert residual < 1e-8
+    assert ar.sink_components == [[0, 1, 2]]
+
+
 # =============================================================================
 # Tabular CFR on RFQ
 # =============================================================================

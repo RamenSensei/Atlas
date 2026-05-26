@@ -6,6 +6,9 @@ References
   LLMs via Reinforcement Learning". arXiv:2501.12948.
 - The GRPO objective itself was introduced earlier in the DeepSeekMath
   technical report (2024).
+- Zheng et al. (2025). "Group Sequence Policy Optimization". arXiv:2507.18071.
+- Yu et al. (2026). "Decoupled Clip and Dynamic Sampling Policy Optimization".
+  ICLR 2026.
 
 GRPO drops the critic / value network used in PPO. For each starting
 state it samples ``G`` trajectories, computes the per-trajectory returns
@@ -25,12 +28,16 @@ Objective implemented here::
 The advantage is constant across all timesteps of a trajectory: this is
 the per-trajectory variant used in the R1 paper and is sufficient for
 RL trading episodes (~200 steps).
+
+The implementation also exposes GSPO-style sequence likelihood ratios and
+DAPO-style asymmetric clipping. They are opt-in through ``GRPOConfig`` so older
+token-level GRPO experiments remain exactly reproducible.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Literal
 
 import torch
 import torch.nn as nn
@@ -48,6 +55,15 @@ class GRPOConfig:
 
     # PPO-style clip range (epsilon in the paper).
     clip_range: float = 0.2
+    # DAPO-style asymmetric clipping. When unset, both fall back to clip_range.
+    clip_range_low: float | None = None
+    clip_range_high: float | None = None
+    # "token" keeps the original GRPO/PPO ratio. "sequence" uses a
+    # GSPO-style geometric mean likelihood ratio for the whole trajectory.
+    ratio_mode: Literal["token", "sequence"] = "token"
+    # "token" weights every valid step equally. "sequence" gives every
+    # trajectory equal weight regardless of episode length.
+    loss_normalization: Literal["token", "sequence"] = "token"
     # KL penalty coefficient (beta in the paper; R1 uses 0.001 - 0.04).
     kl_coef: float = 0.04
     use_kl: bool = True
@@ -88,6 +104,92 @@ def compute_group_advantages(rewards: torch.Tensor, eps: float = 1e-8) -> torch.
     mu = rewards.mean()
     sigma = rewards.std(unbiased=False)
     return (rewards - mu) / (sigma + eps)
+
+
+def compute_sequence_log_ratio(
+    new_log_probs: torch.Tensor,
+    old_log_probs: torch.Tensor,
+    masks: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """Compute a GSPO-style trajectory likelihood ratio in log space.
+
+    Token-level GRPO clips ``exp(new_log_prob_t - old_log_prob_t)`` at each
+    timestep. Sequence-level optimisation instead clips a single geometric
+    mean ratio per trajectory, which is less sensitive to isolated low-
+    probability tokens or transient action-density spikes.
+    """
+    if masks is None:
+        masks = torch.ones_like(old_log_probs)
+    log_delta = (new_log_probs - old_log_probs) * masks
+    lengths = masks.sum(dim=1).clamp_min(1.0)
+    return log_delta.sum(dim=1) / lengths
+
+
+def compute_grpo_surrogate_loss(
+    *,
+    new_log_probs: torch.Tensor,
+    old_log_probs: torch.Tensor,
+    advantages: torch.Tensor,
+    masks: torch.Tensor | None = None,
+    clip_range: float = 0.2,
+    clip_range_low: float | None = None,
+    clip_range_high: float | None = None,
+    ratio_mode: Literal["token", "sequence"] = "token",
+    loss_normalization: Literal["token", "sequence"] = "token",
+) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """PPO/GRPO clipped surrogate with 2025-era stability variants.
+
+    ``ratio_mode="sequence"`` implements the sequence-level ratio popularised
+    by GSPO. ``clip_range_low`` / ``clip_range_high`` provide DAPO-style
+    decoupled clipping while preserving the old symmetric ``clip_range``
+    default. ``loss_normalization="sequence"`` avoids overweighting longer
+    episodes in variable-length rollouts.
+    """
+    if masks is None:
+        masks = torch.ones_like(old_log_probs)
+    if ratio_mode not in {"token", "sequence"}:
+        raise ValueError(f"unknown ratio_mode: {ratio_mode}")
+    if loss_normalization not in {"token", "sequence"}:
+        raise ValueError(f"unknown loss_normalization: {loss_normalization}")
+
+    low = clip_range if clip_range_low is None else clip_range_low
+    high = clip_range if clip_range_high is None else clip_range_high
+    lower = 1.0 - low
+    upper = 1.0 + high
+
+    if advantages.ndim == 1:
+        adv_per_t = advantages.unsqueeze(1).expand_as(old_log_probs)
+    else:
+        adv_per_t = advantages
+
+    token_log_ratio = new_log_probs - old_log_probs
+    if ratio_mode == "sequence":
+        seq_log_ratio = compute_sequence_log_ratio(new_log_probs, old_log_probs, masks)
+        ratio = torch.exp(seq_log_ratio).unsqueeze(1).expand_as(old_log_probs)
+        approx_kl = (-seq_log_ratio).mean()
+    else:
+        ratio = torch.exp(token_log_ratio)
+        approx_kl = (-(token_log_ratio) * masks).sum() / masks.sum().clamp_min(1.0)
+
+    clipped_ratio = torch.clamp(ratio, lower, upper)
+    surr1 = ratio * adv_per_t
+    surr2 = clipped_ratio * adv_per_t
+    clipped_objective = torch.min(surr1, surr2) * masks
+
+    if loss_normalization == "sequence":
+        lengths = masks.sum(dim=1).clamp_min(1.0)
+        loss_clip = -(clipped_objective.sum(dim=1) / lengths).mean()
+    else:
+        loss_clip = -clipped_objective.sum() / masks.sum().clamp_min(1.0)
+
+    clip_fraction = ((ratio < lower) | (ratio > upper)).float()
+    clip_fraction = (clip_fraction * masks).sum() / masks.sum().clamp_min(1.0)
+
+    return loss_clip, {
+        "clip_fraction": clip_fraction,
+        "approx_kl": approx_kl,
+        "ratio_mean": (ratio * masks).sum() / masks.sum().clamp_min(1.0),
+    }
 
 
 # =============================================================================
@@ -145,17 +247,28 @@ class GRPOTrainer:
             masks = torch.ones_like(old_log_probs)
 
         advantages = compute_group_advantages(rewards, eps=cfg.eps)  # (G,)
-        # Broadcast the per-trajectory advantage across all timesteps.
-        adv_per_t = advantages.unsqueeze(1).expand_as(old_log_probs)
-
-        metrics_acc: dict[str, float] = {"loss_clip": 0.0, "loss_kl": 0.0, "loss_total": 0.0}
+        metrics_acc: dict[str, float] = {
+            "loss_clip": 0.0,
+            "loss_kl": 0.0,
+            "loss_total": 0.0,
+            "clip_fraction": 0.0,
+            "approx_kl": 0.0,
+            "ratio_mean": 0.0,
+        }
         for _ in range(cfg.update_epochs):
             new_log_probs, kl = self._log_prob_and_kl(observations, actions)
 
-            ratio = torch.exp(new_log_probs - old_log_probs)
-            surr1 = ratio * adv_per_t
-            surr2 = torch.clamp(ratio, 1 - cfg.clip_range, 1 + cfg.clip_range) * adv_per_t
-            loss_clip = -(torch.min(surr1, surr2) * masks).sum() / masks.sum().clamp_min(1.0)
+            loss_clip, surrogate_metrics = compute_grpo_surrogate_loss(
+                new_log_probs=new_log_probs,
+                old_log_probs=old_log_probs,
+                advantages=advantages,
+                masks=masks,
+                clip_range=cfg.clip_range,
+                clip_range_low=cfg.clip_range_low,
+                clip_range_high=cfg.clip_range_high,
+                ratio_mode=cfg.ratio_mode,
+                loss_normalization=cfg.loss_normalization,
+            )
 
             loss_kl = (kl * masks).sum() / masks.sum().clamp_min(1.0) if cfg.use_kl else torch.zeros_like(loss_clip)
             loss = loss_clip + cfg.kl_coef * loss_kl
@@ -168,6 +281,9 @@ class GRPOTrainer:
             metrics_acc["loss_clip"] += float(loss_clip.detach())
             metrics_acc["loss_kl"] += float(loss_kl.detach())
             metrics_acc["loss_total"] += float(loss.detach())
+            metrics_acc["clip_fraction"] += float(surrogate_metrics["clip_fraction"].detach())
+            metrics_acc["approx_kl"] += float(surrogate_metrics["approx_kl"].detach())
+            metrics_acc["ratio_mean"] += float(surrogate_metrics["ratio_mean"].detach())
 
         for k in metrics_acc:
             metrics_acc[k] /= cfg.update_epochs
