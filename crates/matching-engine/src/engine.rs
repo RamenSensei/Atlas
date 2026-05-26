@@ -2,8 +2,8 @@
 //!
 //! Per-symbol price-level queues backed by `BTreeMap<Price, VecDeque<OrderId>>`
 //! and a flat `HashMap<OrderId, Order>` for order lookup. `place_order`
-//! produces a [`MatchEffects`] bundle of fills, execution reports, and book
-//! updates.
+//! produces a [`crate::engine::MatchEffects`] bundle of fills, execution
+//! reports, and book updates.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 

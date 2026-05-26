@@ -38,7 +38,7 @@
 //! Plus helpers:
 //! - [`LpPosition`] — LP position tracking and impermanent-loss accounting
 //! - [`gas`] — gas-cost model with L1/L2 presets
-//! - [`slippage`] — price-impact estimation
+//! - slippage/price-impact estimation via [`ConstantProductPool::quote_x_to_y`]
 
 /// V3 concentrated liquidity (simplified).
 pub mod concentrated;

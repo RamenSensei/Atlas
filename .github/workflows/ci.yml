@@ -32,6 +32,10 @@ on:
 # Default environment
 # -----------------------------------------------------------------------------
 env:
+  # GitHub-hosted runners begin forcing JavaScript actions to Node 24 on
+  # 2026-06-02. Opt in now so checkout/setup actions fail early if they are
+  # not compatible with the near-future runner baseline.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # No incremental compile artifacts in CI (clean builds make incremental
   # data pure IO overhead).
   CARGO_INCREMENTAL: 0
@@ -52,7 +56,7 @@ jobs:
     name: Repository Hygiene
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Reject generated cache and OS metadata files
         run: |
@@ -75,13 +79,27 @@ jobs:
         # Windows could be added; not currently supported on the hot path.
     steps:
       # 1. Pull the source. actions/checkout is the official GitHub action.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # 2. Install the Rust toolchain (rust-toolchain.toml is honored).
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
+      - name: Install protobuf compiler
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo apt-get update
+            sudo apt-get install -y protobuf-compiler
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            brew install protobuf
+          else
+            echo "Unsupported runner OS for protobuf install: $RUNNER_OS" >&2
+            exit 1
+          fi
+          protoc --version
 
       # 3. Cache ~/.cargo and target/. First run is ~10 min; subsequent
       # runs are ~2 min.
@@ -117,10 +135,10 @@ jobs:
       run:
         working-directory: ${{ matrix.module }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.22"
           cache: true
@@ -150,10 +168,10 @@ jobs:
     name: Python AI + Gateway
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -191,10 +209,10 @@ jobs:
       run:
         working-directory: ui
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm

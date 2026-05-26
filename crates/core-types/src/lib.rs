@@ -48,7 +48,7 @@ pub use price::Price;
 pub use qty::Qty;
 pub use scale::{Scale, ScaleConfig, DEFAULT_PRICE_SCALE, DEFAULT_QTY_SCALE};
 pub use symbol::Symbol;
-pub use time::{Nanos, Timestamp};
+pub use time::{Monotonic, Nanos, Timestamp};
 
 #[cfg(test)]
 mod sanity {

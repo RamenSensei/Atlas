@@ -96,8 +96,8 @@ type AuditEntry struct {
 
 // AuditLog is a bounded ring buffer of AuditEntry.
 type AuditLog struct {
-	mu      sync.Mutex
-	entries []AuditEntry
+	mu       sync.Mutex
+	entries  []AuditEntry
 	capacity int
 }
 
@@ -269,9 +269,9 @@ func (r *Router) AuditHandler(w http.ResponseWriter, req *http.Request) {
 type ApprovalRequest struct {
 	ID         string    `json:"id"`
 	CreatedAt  time.Time `json:"created_at"`
-	Kind       string    `json:"kind"`     // e.g. "experiment_config"
-	Payload    string    `json:"payload"`  // raw JSON string
-	Status     string    `json:"status"`   // "pending" | "approved" | "rejected"
+	Kind       string    `json:"kind"`    // e.g. "experiment_config"
+	Payload    string    `json:"payload"` // raw JSON string
+	Status     string    `json:"status"`  // "pending" | "approved" | "rejected"
 	ReviewedBy string    `json:"reviewed_by,omitempty"`
 	Comment    string    `json:"comment,omitempty"`
 }

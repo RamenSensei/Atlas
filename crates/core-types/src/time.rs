@@ -1,7 +1,8 @@
 //! Timestamp types.
 //!
 //! Provides [`Timestamp`] (nanosecond wall-clock since `UNIX_EPOCH`) for
-//! cross-process events, and [`Monotonic`] for in-process latency measurement.
+//! cross-process events, and [`crate::time::Monotonic`] for in-process latency
+//! measurement.
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,7 +18,7 @@ pub type Nanos = i64;
 /// Absolute wall-clock timestamp in nanoseconds since `UNIX_EPOCH`.
 ///
 /// Backed by `SystemTime`, so values may move non-monotonically under NTP
-/// adjustment. Use [`Monotonic`] for elapsed-time measurement.
+/// adjustment. Use [`crate::time::Monotonic`] for elapsed-time measurement.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default,
 )]
