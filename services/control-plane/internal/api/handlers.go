@@ -89,20 +89,27 @@ func (h *Handlers) HealthHandler(w http.ResponseWriter, r *http.Request) {
 
 // PlaceOrderInput is the JSON request body for placing an order.
 type PlaceOrderInput struct {
-	ClientID    string `json:"client_id"`
-	Symbol      string `json:"symbol"`
-	Side        string `json:"side"`         // "buy" | "sell"
-	OrderType   string `json:"order_type"`   // "limit" | "market" | ...
-	TimeInForce string `json:"time_in_force"` // "gtc" | "ioc" | ...
-	Price       string `json:"price"`        // decimal string
-	Qty         string `json:"qty"`
+	ClientID      string       `json:"client_id"`
+	ClientOrderID string       `json:"client_order_id"`
+	Symbol        string       `json:"symbol"`
+	Side          string       `json:"side"` // "buy" | "sell"
+	Type          string       `json:"type"` // docs/UI shape
+	OrderType     string       `json:"order_type"`
+	TIF           string       `json:"tif"` // docs/UI shape
+	TimeInForce   string       `json:"time_in_force"`
+	Price         decimalInput `json:"price"`
+	Qty           decimalInput `json:"qty"`
 }
 
 // PlaceOrderOutput is the JSON response body for placing an order.
 type PlaceOrderOutput struct {
-	OrderIDHex string `json:"order_id_hex"`
-	ExecType   string `json:"exec_type"`
-	Remaining  string `json:"remaining"`
+	OrderID string     `json:"order_id"`
+	Status  string     `json:"status"`
+	Fills   []fillJSON `json:"fills"`
+	// Legacy fields retained so atlasctl and older integrations keep working.
+	OrderIDHex string `json:"order_id_hex,omitempty"`
+	ExecType   string `json:"exec_type,omitempty"`
+	Remaining  string `json:"remaining,omitempty"`
 }
 
 // PlaceOrderHandler accepts JSON, builds a PlaceOrderRequest, and forwards to the gateway.
@@ -124,25 +131,29 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad side", http.StatusBadRequest)
 		return
 	}
-	ot, ok := parseOrderType(in.OrderType)
+	clientID := firstNonEmpty(in.ClientOrderID, in.ClientID)
+	orderType := firstNonEmpty(in.Type, in.OrderType)
+	tifValue := firstNonEmpty(in.TIF, in.TimeInForce)
+
+	ot, ok := parseOrderType(orderType)
 	if !ok {
 		http.Error(w, "bad order_type", http.StatusBadRequest)
 		return
 	}
-	tif, ok := parseTif(in.TimeInForce)
+	tif, ok := parseTif(tifValue)
 	if !ok {
 		http.Error(w, "bad time_in_force", http.StatusBadRequest)
 		return
 	}
 
 	req := &pb.PlaceOrderRequest{
-		ClientId:  &pb.ClientOrderId{Value: in.ClientID},
+		ClientId:  &pb.ClientOrderId{Value: clientID},
 		Symbol:    &pb.Symbol{Value: in.Symbol},
 		Side:      side,
 		OrderType: ot,
 		Tif:       tif,
-		Price:     &pb.Price{Value: in.Price},
-		Qty:       &pb.Qty{Value: in.Qty},
+		Price:     &pb.Price{Value: in.Price.String()},
+		Qty:       &pb.Qty{Value: in.Qty.String()},
 	}
 
 	ctx, cancel := withTimeout(r.Context(), 5*time.Second)
@@ -154,10 +165,15 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	orderIDHex := strconv.FormatUint(resp.OrderId.GetRaw(), 16)
+	report := resp.InitialReport
 	out := PlaceOrderOutput{
+		OrderID:    orderIDHex,
+		Status:     execStatus(report.GetExecType()),
+		Fills:      fillsFromReport(report),
 		OrderIDHex: strconv.FormatUint(resp.OrderId.GetRaw(), 16),
-		ExecType:   resp.InitialReport.ExecType.String(),
-		Remaining:  resp.InitialReport.GetRemaining().GetValue(),
+		ExecType:   report.GetExecType().String(),
+		Remaining:  report.GetRemaining().GetValue(),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -193,7 +209,9 @@ func (h *Handlers) CancelOrderHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":        true,
+		"order_id":  idPart,
 		"exec_type": resp.Report.ExecType.String(),
 	})
 }
@@ -228,7 +246,15 @@ func (h *Handlers) KillSwitchHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]bool{"current": resp.Current})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok": true,
+		"kill_switch": map[string]any{
+			"on":    resp.Current,
+			"actor": in.Actor,
+			"since": time.Now().UTC().Format(time.RFC3339Nano),
+		},
+		"current": resp.Current,
+	})
 }
 
 // Book snapshot (single shot)
@@ -258,6 +284,7 @@ func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
 	// Flatten the snapshot to a JSON-friendly map.
 	out := map[string]any{
 		"symbol": snap.Symbol.GetValue(),
+		"ts":     timestampToRFC3339(snap.Ts),
 		"bids":   levelsToJSON(snap.Bids),
 		"asks":   levelsToJSON(snap.Asks),
 	}
@@ -267,15 +294,115 @@ func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
 
 // Helpers
 
-func levelsToJSON(lvls []*pb.Level) []map[string]string {
-	out := make([]map[string]string, 0, len(lvls))
+func levelsToJSON(lvls []*pb.Level) [][]float64 {
+	out := make([][]float64, 0, len(lvls))
 	for _, l := range lvls {
-		out = append(out, map[string]string{
-			"price": l.GetPrice().GetValue(),
-			"qty":   l.GetQty().GetValue(),
+		out = append(out, []float64{
+			decimalToFloat(l.GetPrice().GetValue()),
+			decimalToFloat(l.GetQty().GetValue()),
 		})
 	}
 	return out
+}
+
+type decimalInput string
+
+func (d *decimalInput) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if raw == "" || raw == "null" {
+		*d = ""
+		return nil
+	}
+	if strings.HasPrefix(raw, `"`) {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+		*d = decimalInput(s)
+		return nil
+	}
+	if _, err := strconv.ParseFloat(raw, 64); err != nil {
+		return err
+	}
+	*d = decimalInput(raw)
+	return nil
+}
+
+func (d decimalInput) String() string {
+	return string(d)
+}
+
+type fillJSON struct {
+	TS        string  `json:"ts"`
+	Symbol    string  `json:"symbol,omitempty"`
+	Price     float64 `json:"price"`
+	Qty       float64 `json:"qty"`
+	TakerSide string  `json:"taker_side,omitempty"`
+	TakerID   string  `json:"taker_id,omitempty"`
+	MakerID   string  `json:"maker_id,omitempty"`
+}
+
+func fillsFromReport(report *pb.ExecutionReport) []fillJSON {
+	if report == nil {
+		return []fillJSON{}
+	}
+	qty := report.GetLastFillQty().GetValue()
+	price := report.GetLastFillPrice().GetValue()
+	if qty == "" || qty == "0" || price == "" {
+		return []fillJSON{}
+	}
+	return []fillJSON{{
+		TS:        timestampToRFC3339(report.GetTs()),
+		Symbol:    report.GetSymbol().GetValue(),
+		Price:     decimalToFloat(price),
+		Qty:       decimalToFloat(qty),
+		TakerSide: sideToString(report.GetSide()),
+	}}
+}
+
+func execStatus(execType pb.ExecType) string {
+	s := strings.TrimPrefix(execType.String(), "EXEC_TYPE_")
+	s = strings.ToLower(s)
+	if s == "unspecified" || s == "" {
+		return "unknown"
+	}
+	return s
+}
+
+func sideToString(side pb.Side) string {
+	switch side {
+	case pb.Side_SIDE_BUY:
+		return "buy"
+	case pb.Side_SIDE_SELL:
+		return "sell"
+	default:
+		return ""
+	}
+}
+
+func decimalToFloat(value string) float64 {
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return 0
+	}
+	return f
+}
+
+func timestampToRFC3339(ts *pb.Timestamp) string {
+	nanos := ts.GetNanos()
+	if nanos == 0 {
+		return time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	return time.Unix(0, nanos).UTC().Format(time.RFC3339Nano)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func parseSide(s string) (pb.Side, bool) {

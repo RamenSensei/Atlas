@@ -308,6 +308,22 @@ class ApprovalsResponse(_LenientModel):
     pending: list[ApprovalItem]
 
 
+class ApprovalDecisionRequest(_StrictModel):
+    """Approve or reject one queued action."""
+
+    decision: Literal["approve", "reject"]
+    actor: str = Field(..., min_length=1, max_length=200)
+    reason: str | None = Field(default=None, max_length=1_000)
+
+
+class ApprovalDecisionResponse(_LenientModel):
+    """Approval decision acknowledgement."""
+
+    ok: bool
+    id: str
+    decision: Literal["approve", "reject"]
+
+
 # =============================================================================
 # RAG
 # =============================================================================

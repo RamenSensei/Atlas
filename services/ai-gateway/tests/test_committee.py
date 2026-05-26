@@ -45,6 +45,17 @@ def test_approvals_pending(client) -> None:
             assert key in item
 
 
+def test_approval_decision_acknowledged(client) -> None:
+    """Approval decisions should round-trip for the UI action buttons."""
+    r = client.post(
+        "/copilot/approvals/approval-demo-001",
+        json={"decision": "approve", "actor": "pytest"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body == {"ok": True, "id": "approval-demo-001", "decision": "approve"}
+
+
 def test_rag_search_returns_results(client) -> None:
     """RAG should always return *some* results (canned or live)."""
     r = client.post("/rag/search", json={"query": "impermanent loss", "k": 3})

@@ -272,11 +272,15 @@ impl ControlPlane for ControlPlaneSvc {
             .set(snap.asks.len() as i64);
         let _ = self.state.book_tx.send(snap);
 
-        // The first execution report is returned as `initial_report`.
+        // Return the latest report for the submitted order. The first report
+        // is only the accepted ack; a crossing order has a later fill/partial
+        // report that better reflects the outcome needed by HTTP/UI callers.
         let initial = fx
             .reports
-            .into_iter()
-            .next()
+            .iter()
+            .rev()
+            .find(|report| report.order_id == order_id)
+            .cloned()
             .ok_or_else(|| Status::internal("matching produced no execution report"))?;
 
         let elapsed = started.elapsed().as_secs_f64();

@@ -97,7 +97,7 @@ function RegretMatchingSection(): React.ReactElement {
           {/* Regret curve */}
           <div className="h-64">
             {result ? (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                 <LineChart data={regretChart} margin={{ top: 8, right: 12, bottom: 8, left: 8 }}>
                   <CartesianGrid strokeDasharray="2 2" />
                   <XAxis
@@ -373,7 +373,7 @@ function CournotSection(): React.ReactElement {
       </CardHeader>
       <CardContent>
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
             <LineChart data={points} margin={{ top: 8, right: 24, bottom: 8, left: 8 }}>
               <CartesianGrid strokeDasharray="2 2" />
               <XAxis

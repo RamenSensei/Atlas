@@ -272,7 +272,7 @@ function CurveChart({
 
   return (
     <div className="h-72 w-full">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
         <AreaChart data={points} margin={{ top: 12, right: 24, bottom: 8, left: 8 }}>
           <defs>
             <linearGradient id="bondingGrad" x1="0" y1="0" x2="0" y2="1">
@@ -618,7 +618,7 @@ function LpTab(): React.ReactElement {
         <CardContent>
           {curve.length > 0 ? (
             <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                 <LineChart data={curve} margin={{ top: 12, right: 24, bottom: 8, left: 8 }}>
                   <CartesianGrid strokeDasharray="2 2" />
                   <XAxis

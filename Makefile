@@ -218,9 +218,9 @@ proto:  ## Generate Rust and Go code from proto/
 # -----------------------------------------------------------------------------
 # End-to-end smoke test
 # -----------------------------------------------------------------------------
-e2e:  ## End-to-end smoke (synthetic feed → book-core → checksum)
-	@printf "$(COLOR_BLUE)→ End-to-end smoke test$(COLOR_RESET)\n"
-	$(CARGO) test --release --test end_to_end_replay -p replay-engine
+e2e:  ## Full local end-to-end functional test
+	@printf "$(COLOR_BLUE)→ Full local end-to-end test$(COLOR_RESET)\n"
+	bash ./scripts/e2e-local.sh
 
 # -----------------------------------------------------------------------------
 # Cleanup

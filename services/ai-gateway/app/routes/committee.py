@@ -22,6 +22,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.schemas import (
+    ApprovalDecisionRequest,
+    ApprovalDecisionResponse,
     ApprovalItem,
     ApprovalsResponse,
     CommitteeInvestigateRequest,
@@ -106,6 +108,27 @@ def approvals() -> ApprovalsResponse:
             ),
         ]
     )
+
+
+# =============================================================================
+# POST /copilot/approvals/{approval_id}
+# =============================================================================
+
+
+@router.post("/copilot/approvals/{approval_id}", response_model=ApprovalDecisionResponse)
+def decide_approval(
+    approval_id: str,
+    req: ApprovalDecisionRequest,
+) -> ApprovalDecisionResponse:
+    """
+    Acknowledge a human approval decision.
+
+    The queue is still demo-backed, so this endpoint is intentionally
+    stateless. It gives the UI a real end-to-end approval/rejection path while
+    preserving the future contract for a durable approval store.
+    """
+    _log.info("approval decision: id=%s decision=%s actor=%s", approval_id, req.decision, req.actor)
+    return ApprovalDecisionResponse(ok=True, id=approval_id, decision=req.decision)
 
 
 # =============================================================================

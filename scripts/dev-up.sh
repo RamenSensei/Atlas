@@ -10,6 +10,11 @@ cd "$ROOT_DIR"
 DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 
+UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/venv}"
+AI_GATEWAY_UV_PROJECT_ENVIRONMENT="${AI_GATEWAY_UV_PROJECT_ENVIRONMENT:-$HOME/.cache/atlas-mars/ai-gateway-venv}"
+export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
+export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
+
 PIDS=()
 
 cleanup() {
@@ -50,7 +55,8 @@ start order-gateway "$GATEWAY_BIN" --addr 127.0.0.1:50051
 # 2. ai-gateway (Python)
 if [[ -d "$ROOT_DIR/services/ai-gateway" ]]; then
     if command -v uv >/dev/null 2>&1; then
-        start ai-gateway uv --project services/ai-gateway run uvicorn app.main:app \
+        start ai-gateway env UV_PROJECT_ENVIRONMENT="$AI_GATEWAY_UV_PROJECT_ENVIRONMENT" \
+            uv --project services/ai-gateway run uvicorn app.main:app \
             --host 127.0.0.1 --port 9095
     else
         start ai-gateway python3 -m uvicorn app.main:app \
@@ -81,7 +87,7 @@ if [[ -d "$ROOT_DIR/ui" ]]; then
         echo "  Installing UI dependencies..."
         ( cd ui && npm install >/dev/null )
     fi
-    start ui-dev bash -lc "cd ui && npm run dev -- --host 127.0.0.1"
+    start ui-dev bash -c "cd ui && npm run dev -- --host 127.0.0.1"
 fi
 
 echo
