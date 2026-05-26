@@ -3,8 +3,9 @@
 // The summary scrapes the Rust gateway's /metrics endpoint (Prometheus text
 // format), parses a handful of well-known series, and projects them into a
 // compact JSON document. When the gateway is unreachable or the metrics
-// cannot be parsed the handler degrades to plausible demo numbers so the
-// frontend never has to render an empty state.
+// cannot be scraped the handler degrades to plausible demo numbers so the
+// frontend never has to render an empty state. A reachable metrics endpoint
+// with no business counters yet is still treated as live and returns zeroes.
 
 package api
 
@@ -59,9 +60,8 @@ func (h *Handlers) MetricsSummaryHandler(w http.ResponseWriter, r *http.Request)
 }
 
 // tryLiveMetrics attempts to scrape the configured metrics endpoint and
-// project it into metricsSummaryResponse. It returns ok=false if the URL
-// is empty, unreachable, or the response doesn't contain a single one of
-// the expected series.
+// project it into metricsSummaryResponse. It returns ok=false only if the URL
+// is empty, unreachable, or the response cannot be parsed at all.
 func (h *Handlers) tryLiveMetrics(ctx context.Context) (metricsSummaryResponse, bool) {
 	if h.MetricsURL == "" {
 		return metricsSummaryResponse{}, false
@@ -97,27 +97,7 @@ func (h *Handlers) tryLiveMetrics(ctx context.Context) (metricsSummaryResponse, 
 		Source:       "live",
 		OrdersPerMin: sparklineFromCounter(int64(parsed["atlas_orders_placed_total"])),
 	}
-	// Require at least one expected series to be present in order to call this
-	// "live". Counters are allowed to be zero on a fresh stack.
-	if !hasAnyMetric(parsed,
-		"atlas_orders_placed_total",
-		"atlas_fills_total",
-		"atlas_orders_rejected_total",
-		"atlas_kill_switch_active",
-		"atlas_order_latency_seconds:0.99",
-	) {
-		return metricsSummaryResponse{}, false
-	}
 	return out, true
-}
-
-func hasAnyMetric(parsed map[string]float64, keys ...string) bool {
-	for _, key := range keys {
-		if _, ok := parsed[key]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 // parsePrometheusBody is a minimal text-format parser that returns the
