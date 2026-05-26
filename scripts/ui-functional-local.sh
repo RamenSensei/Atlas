@@ -415,15 +415,20 @@ async function main() {
   await waitForText('Quant microstructure');
   await waitForText('Microprice');
   await waitForText('Execution planner');
-  await fill(tid('planner-qty'), '0.25', 'planner qty');
+  await waitForText('Quant ops console');
+  await waitForText('ETH-USD');
   let since = markResponses();
+  await click(tid('quant-ops-refresh'), 'refresh quant ops');
+  await waitForResponse('/api/v1/quant/universe', 'quant universe', since);
+  await fill(tid('planner-qty'), '0.25', 'planner qty');
+  since = markResponses();
   await click(tid('planner-run'), 'run execution planner');
   await waitForResponse('/api/v1/quant/execution-plan', 'execution planner', since);
   await waitForText('Expected VWAP');
   await click(tid('trading-symbol-trigger'), 'symbol trigger');
   await waitForExpression(`!!document.querySelector(${JSON.stringify(tid('trading-symbol-BTC-USD'))})`, 'BTC-USD option');
-  const ethVisible = await evaluate(`document.body.innerText.includes('ETH-USD')`);
-  if (ethVisible) throw new Error('trading UI exposed unsupported ETH-USD symbol');
+  const ethTradeOption = await evaluate(`!!document.querySelector(${JSON.stringify(tid('trading-symbol-ETH-USD'))})`);
+  if (ethTradeOption) throw new Error('trading symbol selector exposed unsupported ETH-USD hot-path option');
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape' });
 

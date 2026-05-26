@@ -37,12 +37,15 @@ interface QuantResearchPanelProps {
   symbol: string;
 }
 
+const RESEARCH_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'DOGE-USD', 'LINK-USD'] as const;
+
 export function QuantResearchPanel({ symbol }: QuantResearchPanelProps): React.ReactElement {
+  const [researchSymbol, setResearchSymbol] = React.useState(symbol);
   const [sourceId, setSourceId] = React.useState<string>('');
   const [horizon, setHorizon] = React.useState(240);
   const research = useQuery({
-    queryKey: ['quant-research', symbol, horizon],
-    queryFn: ({ signal }) => api.quantResearch(symbol, horizon, { signal }),
+    queryKey: ['quant-research', researchSymbol, horizon],
+    queryFn: ({ signal }) => api.quantResearch(researchSymbol, horizon, { signal }),
     refetchInterval: 10_000,
   });
 
@@ -85,6 +88,18 @@ export function QuantResearchPanel({ symbol }: QuantResearchPanelProps): React.R
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <Select value={researchSymbol} onValueChange={setResearchSymbol}>
+            <SelectTrigger className="w-[128px]" data-testid="quant-research-symbol">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RESEARCH_SYMBOLS.map((value) => (
+                <SelectItem key={value} value={value} data-testid={`quant-research-symbol-${value}`}>
+                  {value}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Select value={String(horizon)} onValueChange={(value) => setHorizon(Number(value))}>
             <SelectTrigger className="w-[112px]" data-testid="quant-research-horizon">
               <SelectValue />

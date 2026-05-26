@@ -226,6 +226,11 @@ assert len(research["sources"]) >= 4, research
 assert len(research["points"]) >= 120 * 4, research
 assert research["summary"]["callback_events"] > 0, research
 assert research["callback_events"] and research["strategies"], research
+universe = get("/api/v1/quant/universe?symbols=BTC-USD,ETH-USD,SOL-USD,XRP-USD,DOGE-USD&granularity=300")
+assert len(universe["assets"]) >= 5, universe
+assert any(asset["symbol"] == "ETH-USD" for asset in universe["assets"]), universe
+assert universe["risk_budget"]["expected_shortfall_bps"] > 0, universe
+assert len(universe["factor_exposures"]) >= 4, universe
 
 sell = post("/api/v1/orders", {
     "symbol": "BTC-USD",
@@ -684,6 +689,11 @@ async function main() {
 	    await waitForText('Quant microstructure');
 	    await waitForText('L2 depth curve');
 	    await waitForText('Execution planner');
+	    await waitForText('Quant ops console');
+	    await waitForText('ETH-USD');
+	    let opsSince = markResponses();
+	    await click(tid('quant-ops-refresh'), 'refresh quant ops');
+	    await waitForResponse('/api/v1/quant/universe', 'quant universe', opsSince);
 	    await fill(tid('planner-qty'), '0.2', 'planner qty');
 	    let plannerSince = markResponses();
 	    await click(tid('planner-run'), 'run execution planner');

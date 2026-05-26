@@ -137,7 +137,7 @@ func (h *Handlers) QuantResearchHandler(w http.ResponseWriter, r *http.Request) 
 	if symbol == "" {
 		symbol = defaultSymbol
 	}
-	if !isSupportedSymbol(symbol) {
+	if !isSupportedQuantSymbol(symbol) {
 		http.Error(w, fmt.Sprintf("unsupported symbol: %s", symbol), http.StatusBadRequest)
 		return
 	}
@@ -146,7 +146,7 @@ func (h *Handlers) QuantResearchHandler(w http.ResponseWriter, r *http.Request) 
 
 	ctx, cancel := withTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	snap, err := h.fetchBookSnapshot(ctx, symbol, 100)
+	snap, err := h.fetchBookSnapshot(ctx, defaultSymbol, 100)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

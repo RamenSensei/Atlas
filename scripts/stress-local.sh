@@ -408,6 +408,7 @@ async def read_burst() -> None:
         "/api/v1/book/snapshot?symbol=BTC-USD&depth=50",
         "/api/v1/quant/microstructure?symbol=BTC-USD&depth=50&qty=0.1",
         "/api/v1/quant/research?symbol=BTC-USD&horizon=120",
+        "/api/v1/quant/universe?symbols=BTC-USD,ETH-USD,SOL-USD,XRP-USD,DOGE-USD&granularity=300",
         "/api/v1/fills/recent?limit=50",
         "/api/v1/games/tournament/sample",
     ]

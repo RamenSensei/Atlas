@@ -16,6 +16,7 @@ import { BookLadder } from '@/components/domain/BookLadder';
 import { ExecutionPlanner } from '@/components/domain/ExecutionPlanner';
 import { OrderForm } from '@/components/domain/OrderForm';
 import { PageHeader } from '@/components/domain/PageHeader';
+import { QuantOpsPanel } from '@/components/domain/QuantOpsPanel';
 import { DataTable, type Column } from '@/components/domain/DataTable';
 import {
   DepthCurveChart,
@@ -253,6 +254,10 @@ export function TradingPage(): React.ReactElement {
 
       <section className="mt-4">
         <ExecutionPlanner symbol={symbol} />
+      </section>
+
+      <section className="mt-4">
+        <QuantOpsPanel />
       </section>
 
       <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">

@@ -241,6 +241,73 @@ export interface QuantResearchResponse {
   summary: QuantResearchSummary;
 }
 
+export interface QuantUniverseAsset {
+  symbol: string;
+  venue: string;
+  data_source: string;
+  price: number;
+  return_1h_bps: number;
+  return_24h_bps: number;
+  realized_vol_bps: number;
+  beta_to_btc: number;
+  corr_to_btc: number;
+  momentum_z: number;
+  liquidity_score: number;
+  callback_bps: number;
+  max_drawdown_bps: number;
+  signal_score: number;
+  current_weight: number;
+  target_weight: number;
+  delta_weight: number;
+  action: string;
+  reason: string;
+}
+
+export interface QuantFactorExposure {
+  factor: string;
+  exposure: number;
+  limit: number;
+  utilization: number;
+  action: string;
+}
+
+export interface QuantRiskBudget {
+  gross_exposure: number;
+  net_exposure: number;
+  risk_mode: string;
+  expected_shortfall_bps: number;
+  portfolio_vol_bps: number;
+  callback_at_risk_bps: number;
+  max_drawdown_bps: number;
+  cash_weight: number;
+}
+
+export interface QuantRebalanceTicket {
+  seq: number;
+  symbol: string;
+  side: Side;
+  target_weight: number;
+  delta_weight: number;
+  notional_pct: number;
+  urgency: QuantUrgency;
+  order_type: string;
+  reason: string;
+  risk_flags: string[];
+}
+
+export interface QuantUniverseResponse {
+  ts: string;
+  symbols: string[];
+  venue: string;
+  granularity: number;
+  data_source: string;
+  assets: QuantUniverseAsset[];
+  factor_exposures: QuantFactorExposure[];
+  risk_budget: QuantRiskBudget;
+  rebalance_tickets: QuantRebalanceTicket[];
+  correlation_matrix: number[][];
+}
+
 // ----- Risk ------------------------------------------------------------------
 
 export interface RiskRule {

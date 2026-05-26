@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -118,4 +119,46 @@ func TestBuildQuantResearchProducesDynamicCallbackCurves(t *testing.T) {
 	if rlDD > twapDD {
 		t.Fatalf("RL callback guard drawdown = %v, want <= TWAP %v", rlDD, twapDD)
 	}
+}
+
+func TestParseQuantUniverseSymbols(t *testing.T) {
+	got, err := parseQuantUniverseSymbols("eth-usd,BTC-USD,eth-usd,SOL-USD")
+	if err != nil {
+		t.Fatalf("parseQuantUniverseSymbols returned error: %v", err)
+	}
+	want := []string{"ETH-USD", "BTC-USD", "SOL-USD"}
+	if len(got) != len(want) {
+		t.Fatalf("symbols = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("symbols = %#v, want %#v", got, want)
+		}
+	}
+	if _, err := parseQuantUniverseSymbols("ETH-BTC"); err == nil {
+		t.Fatalf("unsupported quant symbol was accepted")
+	}
+}
+
+func TestBuildQuantUniverseFromFallbackCandles(t *testing.T) {
+	now := time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC)
+	out := buildQuantUniverse(contextWithImmediateCancel(), []string{"BTC-USD", "ETH-USD", "SOL-USD"}, 300, now)
+	if len(out.Assets) != 3 {
+		t.Fatalf("assets = %d, want 3", len(out.Assets))
+	}
+	if len(out.FactorExposures) < 4 {
+		t.Fatalf("factor exposures = %d, want at least 4", len(out.FactorExposures))
+	}
+	if len(out.CorrelationMatrix) != 3 || len(out.CorrelationMatrix[0]) != 3 {
+		t.Fatalf("bad correlation matrix shape: %#v", out.CorrelationMatrix)
+	}
+	if out.RiskBudget.GrossExposure <= 0 || out.RiskBudget.ExpectedShortfallBps <= 0 {
+		t.Fatalf("bad risk budget: %+v", out.RiskBudget)
+	}
+}
+
+func contextWithImmediateCancel() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }

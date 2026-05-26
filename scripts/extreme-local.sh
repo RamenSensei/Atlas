@@ -430,7 +430,7 @@ async def trading_edges() -> None:
         ("unsupported book symbol", await get("/api/v1/book/snapshot?symbol=ETH-USD&depth=10"), {400}),
         ("bad book depth", await get("/api/v1/book/snapshot?symbol=BTC-USD&depth=0"), {400}),
         ("unsupported quant symbol", await get("/api/v1/quant/microstructure?symbol=ETH-USD&depth=10&qty=1"), {400}),
-        ("unsupported quant research symbol", await get("/api/v1/quant/research?symbol=ETH-USD&horizon=120"), {400}),
+        ("unsupported quant universe symbol", await get("/api/v1/quant/universe?symbols=ETH-BTC&granularity=300"), {400}),
         ("quant bad side", await post("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "hold", "qty": 1, "horizon_minutes": 10, "slices": 4, "max_participation_pct": 20, "urgency": "balanced"}), {400}),
         ("quant zero qty", await post("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "buy", "qty": 0, "horizon_minutes": 10, "slices": 4, "max_participation_pct": 20, "urgency": "balanced"}), {400}),
     ]
@@ -545,6 +545,7 @@ async def concurrency_storms() -> None:
         "/api/v1/book/snapshot?symbol=BTC-USD&depth=500",
         "/api/v1/quant/microstructure?symbol=BTC-USD&depth=100&qty=0.1",
         "/api/v1/quant/research?symbol=BTC-USD&horizon=120",
+        "/api/v1/quant/universe?symbols=BTC-USD,ETH-USD,SOL-USD,XRP-USD,DOGE-USD&granularity=300",
         "/api/v1/replay/logs",
         "/api/v1/games/tournament/sample",
         "/api/v1/copilot/approvals?limit=100",

@@ -47,6 +47,23 @@ var supportedSymbols = map[string]struct{}{
 	defaultSymbol: {},
 }
 
+var quantSupportedSymbols = []string{
+	"BTC-USD",
+	"ETH-USD",
+	"SOL-USD",
+	"XRP-USD",
+	"DOGE-USD",
+	"LINK-USD",
+}
+
+var quantSupportedSymbolSet = func() map[string]struct{} {
+	out := make(map[string]struct{}, len(quantSupportedSymbols))
+	for _, symbol := range quantSupportedSymbols {
+		out[symbol] = struct{}{}
+	}
+	return out
+}()
+
 // Handlers carries dependencies shared by HTTP handlers.
 //
 // GW can be nil when the order-gateway is unreachable; trading endpoints
@@ -494,6 +511,11 @@ func normalizeSymbol(value string) string {
 
 func isSupportedSymbol(value string) bool {
 	_, ok := supportedSymbols[normalizeSymbol(value)]
+	return ok
+}
+
+func isSupportedQuantSymbol(value string) bool {
+	_, ok := quantSupportedSymbolSet[normalizeSymbol(value)]
 	return ok
 }
 

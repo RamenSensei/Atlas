@@ -57,6 +57,9 @@ in Python where the ML/RL ecosystem lives.
   spread bps, top-of-book imbalance, feed event rate, and L2 depth curves
 - Trading includes a live L2 execution planner with sweep VWAP, expected
   slippage, participation, risk flags, and child-order schedules
+- Trading includes a multi-coin Quant Ops console for BTC, ETH, SOL, XRP,
+  DOGE, and LINK: Coinbase REST candles, fallback derived data, beta/correlation,
+  callback-at-risk, optimizer target weights, and rebalance tickets
 - Game theory includes dynamic quant research curves from live L2, cross-asset
   proxy, synthetic stress, and replay-shock sources, centered on callback /
   drawdown events and RL guard behavior

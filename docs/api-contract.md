@@ -106,6 +106,19 @@ GET /api/v1/quant/research?symbol=BTC-USD&horizon=240
                            duration_steps, toxicity_at_trough, action }],
        summary: { max_callback_bps, best_strategy, callback_events,
                   data_source_count } }
+
+GET /api/v1/quant/universe?symbols=BTC-USD,ETH-USD,SOL-USD,XRP-USD,DOGE-USD&granularity=300
+  -> { data_source: "coinbase_exchange_rest"|"derived_fallback",
+       assets: [{ symbol, price, return_1h_bps, return_24h_bps,
+                  realized_vol_bps, beta_to_btc, corr_to_btc,
+                  callback_bps, max_drawdown_bps, signal_score,
+                  current_weight, target_weight, delta_weight, action }],
+       factor_exposures: [{ factor, exposure, limit, utilization, action }],
+       risk_budget: { risk_mode, gross_exposure, expected_shortfall_bps,
+                      portfolio_vol_bps, callback_at_risk_bps, cash_weight },
+       rebalance_tickets: [{ symbol, side, notional_pct, urgency,
+                             order_type, reason, risk_flags }],
+       correlation_matrix: [[number]] }
 ```
 
 ## AMM (proxied to ai-gateway)

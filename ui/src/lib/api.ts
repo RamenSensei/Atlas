@@ -26,6 +26,7 @@ import type {
   QuantExecutionPlanResponse,
   QuantMicrostructureResponse,
   QuantResearchResponse,
+  QuantUniverseResponse,
   RagSearchRequest,
   RagSearchResponse,
   RecentFillsResponse,
@@ -180,6 +181,11 @@ export const api = {
   quantResearch: (symbol: string, horizon = 240, opts?: FetchOptions) =>
     get<QuantResearchResponse>(
       `/api/v1/quant/research?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}`,
+      opts,
+    ),
+  quantUniverse: (symbols: string[], granularity = 300, opts?: FetchOptions) =>
+    get<QuantUniverseResponse>(
+      `/api/v1/quant/universe?symbols=${encodeURIComponent(symbols.join(','))}&granularity=${granularity}`,
       opts,
     ),
 
