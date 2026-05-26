@@ -55,6 +55,8 @@ in Python where the ML/RL ecosystem lives.
   primitives; recharts for time series
 - Dashboard and Trading expose quant microstructure views: mid, microprice,
   spread bps, top-of-book imbalance, feed event rate, and L2 depth curves
+- Trading includes a live L2 execution planner with sweep VWAP, expected
+  slippage, participation, risk flags, and child-order schedules
 - 9 pages cover the whole platform: Dashboard, Trading, Risk, Replay,
   AMM playground, MEV lab, Game theory, LLM Copilot, About
 

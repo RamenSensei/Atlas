@@ -209,6 +209,19 @@ assert book["bids"] and any(abs(level[0] - trade_price) < 1e-9 for level in book
 unsupported_book_status, _ = request("GET", f"{BASE}/api/v1/book/snapshot?symbol=ETH-USD&depth=20")
 assert unsupported_book_status == 400, unsupported_book_status
 
+quant = get("/api/v1/quant/microstructure?symbol=BTC-USD&depth=20&qty=0.5")
+assert quant["mid"] > 0 and quant["microprice"] > 0 and quant["buy_sweep"]["vwap"] > 0, quant
+plan = post("/api/v1/quant/execution-plan", {
+    "symbol": "BTC-USD",
+    "side": "buy",
+    "qty": 0.5,
+    "horizon_minutes": 15,
+    "slices": 5,
+    "max_participation_pct": 20,
+    "urgency": "balanced",
+})
+assert plan["expected_vwap"] > 0 and len(plan["schedule"]) == 5, plan
+
 sell = post("/api/v1/orders", {
     "symbol": "BTC-USD",
     "side": "sell",
@@ -665,6 +678,12 @@ async function main() {
 	    await navClick('nav-trading', '/trading', 'Place order');
 	    await waitForText('Quant microstructure');
 	    await waitForText('L2 depth curve');
+	    await waitForText('Execution planner');
+	    await fill(tid('planner-qty'), '0.2', 'planner qty');
+	    let plannerSince = markResponses();
+	    await click(tid('planner-run'), 'run execution planner');
+	    await waitForResponse('/api/v1/quant/execution-plan', 'execution planner', plannerSince);
+	    await waitForText('Expected VWAP');
 
 	    const metrics = await apiJson('GET', '/api/v1/metrics/summary');
 	    if (!metrics.market_data_connected || metrics.market_data_events_total <= 0) {

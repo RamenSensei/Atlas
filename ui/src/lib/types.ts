@@ -78,6 +78,76 @@ export interface RecentFillsResponse {
   fills: Fill[];
 }
 
+// ----- Quant ----------------------------------------------------------------
+
+export type QuantUrgency = 'passive' | 'balanced' | 'urgent';
+
+export interface QuantSweepEstimate {
+  side: Side;
+  qty: number;
+  filled_qty: number;
+  vwap: number;
+  slippage_bps: number;
+  complete: boolean;
+}
+
+export interface QuantMicrostructureResponse {
+  symbol: string;
+  ts: string;
+  depth: number;
+  best_bid: number;
+  best_ask: number;
+  mid: number;
+  microprice: number;
+  spread: number;
+  spread_bps: number;
+  bid_depth: number;
+  ask_depth: number;
+  imbalance: number;
+  bid_notional: number;
+  ask_notional: number;
+  buy_sweep: QuantSweepEstimate;
+  sell_sweep: QuantSweepEstimate;
+  used_bid_depth: number;
+  used_ask_depth: number;
+}
+
+export interface QuantExecutionPlanRequest {
+  symbol: string;
+  side: Side;
+  qty: number;
+  horizon_minutes: number;
+  slices: number;
+  max_participation_pct: number;
+  urgency: QuantUrgency;
+}
+
+export interface QuantExecutionPlanChild {
+  seq: number;
+  after_seconds: number;
+  qty: number;
+  limit_price: number;
+  style: string;
+}
+
+export interface QuantExecutionPlanResponse {
+  symbol: string;
+  side: Side;
+  qty: number;
+  horizon_minutes: number;
+  slices: number;
+  urgency: QuantUrgency;
+  benchmark_mid: number;
+  expected_vwap: number;
+  expected_slippage_bps: number;
+  passive_limit_price: number;
+  aggressive_limit_price: number;
+  participation_pct: number;
+  display_depth_qty: number;
+  risk_flags: string[];
+  schedule: QuantExecutionPlanChild[];
+}
+
 // ----- Risk ------------------------------------------------------------------
 
 export interface RiskRule {

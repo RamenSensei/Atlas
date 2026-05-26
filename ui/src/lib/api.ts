@@ -22,6 +22,9 @@ import type {
   MetricsSummary,
   PlaceOrderRequest,
   PlaceOrderResponse,
+  QuantExecutionPlanRequest,
+  QuantExecutionPlanResponse,
+  QuantMicrostructureResponse,
   RagSearchRequest,
   RagSearchResponse,
   RecentFillsResponse,
@@ -166,6 +169,13 @@ export const api = {
     ),
   recentFills: (limit = 50, opts?: FetchOptions) =>
     get<RecentFillsResponse>(`/api/v1/fills/recent?limit=${limit}`, opts),
+  quantMicrostructure: (symbol: string, depth = 50, qty = 1, opts?: FetchOptions) =>
+    get<QuantMicrostructureResponse>(
+      `/api/v1/quant/microstructure?symbol=${encodeURIComponent(symbol)}&depth=${depth}&qty=${qty}`,
+      opts,
+    ),
+  quantExecutionPlan: (body: QuantExecutionPlanRequest, opts?: FetchOptions) =>
+    post<QuantExecutionPlanResponse>('/api/v1/quant/execution-plan', body, opts),
 
   // risk
   riskRules: (opts?: FetchOptions) => get<RiskRulesResponse>('/api/v1/risk/rules', opts),

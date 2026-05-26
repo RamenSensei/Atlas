@@ -429,6 +429,9 @@ async def trading_edges() -> None:
         ("cancel unknown id", await delete("/api/v1/orders/ffffffffffffffff"), {502}),
         ("unsupported book symbol", await get("/api/v1/book/snapshot?symbol=ETH-USD&depth=10"), {400}),
         ("bad book depth", await get("/api/v1/book/snapshot?symbol=BTC-USD&depth=0"), {400}),
+        ("unsupported quant symbol", await get("/api/v1/quant/microstructure?symbol=ETH-USD&depth=10&qty=1"), {400}),
+        ("quant bad side", await post("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "hold", "qty": 1, "horizon_minutes": 10, "slices": 4, "max_participation_pct": 20, "urgency": "balanced"}), {400}),
+        ("quant zero qty", await post("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "buy", "qty": 0, "horizon_minutes": 10, "slices": 4, "max_participation_pct": 20, "urgency": "balanced"}), {400}),
     ]
     for label, resp, allowed in invalid_cases:
         require_status(resp, allowed, label)
@@ -468,6 +471,7 @@ async def ai_edges() -> None:
         ("/api/v1/web3/arbitrage", {"cex_bid": 1.20, "cex_ask": 0.80, "pool": {"reserve_x": 1000, "reserve_y": 1000, "fee_bps": 30}}, "arbitrage wide spread"),
         ("/api/v1/web3/sandwich", {"pool": {"reserve_x": 1e9, "reserve_y": 1e9, "fee_bps": 30}, "victim_dx": 1e6, "attacker_capital_x": 1e7}, "sandwich large pool"),
         ("/api/v1/web3/batch_auction", {"bids": [{"price": 100 + i * 0.01, "qty": 1} for i in range(120)], "asks": [{"price": 99 - i * 0.01, "qty": 1} for i in range(120)]}, "batch auction 240 orders"),
+        ("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "buy", "qty": 1.5, "horizon_minutes": 30, "slices": 12, "max_participation_pct": 15, "urgency": "balanced"}, "quant execution plan"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[0, -1], [1, 0]], "steps": 200000, "opponent_strategy": "uniform"}, "regret max steps"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1, -1], [-1, 1]], "steps": 4000, "opponent_strategy": "best_response"}, "regret best response"),
         ("/api/v1/games/cournot/equilibrium", {"a": 1e9, "b": 1e3, "c": 10, "n_players": 500, "max_players": 500}, "Cournot max players"),
@@ -538,6 +542,7 @@ async def concurrency_storms() -> None:
         "/api/v1/risk/recent_rejections?limit=500",
         "/api/v1/fills/recent?limit=500",
         "/api/v1/book/snapshot?symbol=BTC-USD&depth=500",
+        "/api/v1/quant/microstructure?symbol=BTC-USD&depth=100&qty=0.1",
         "/api/v1/replay/logs",
         "/api/v1/games/tournament/sample",
         "/api/v1/copilot/approvals?limit=100",
@@ -557,6 +562,7 @@ async def concurrency_storms() -> None:
         ("/api/v1/web3/arbitrage", {"cex_bid": 1.05, "cex_ask": 1.02, "pool": {"reserve_x": 1000, "reserve_y": 1000, "fee_bps": 30}}),
         ("/api/v1/web3/sandwich", {"pool": {"reserve_x": 1000, "reserve_y": 1000, "fee_bps": 30}, "victim_dx": 10, "attacker_capital_x": 40}),
         ("/api/v1/web3/batch_auction", {"bids": [{"price": 101, "qty": 1}], "asks": [{"price": 99, "qty": 1}]}),
+        ("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "sell", "qty": 0.2, "horizon_minutes": 15, "slices": 5, "max_participation_pct": 20, "urgency": "urgent"}),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1, -1], [-1, 1]], "steps": 80}),
         ("/api/v1/rag/search", {"query": "stress test market microstructure", "k": 2}),
     ]

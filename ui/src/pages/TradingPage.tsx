@@ -13,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BookLadder } from '@/components/domain/BookLadder';
+import { ExecutionPlanner } from '@/components/domain/ExecutionPlanner';
 import { OrderForm } from '@/components/domain/OrderForm';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { DataTable, type Column } from '@/components/domain/DataTable';
@@ -249,6 +250,10 @@ export function TradingPage(): React.ReactElement {
           <CardContent />
         </Card>
       </div>
+
+      <section className="mt-4">
+        <ExecutionPlanner symbol={symbol} />
+      </section>
 
       <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <Card data-testid="trading-quant-card">

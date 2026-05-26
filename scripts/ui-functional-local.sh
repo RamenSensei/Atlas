@@ -376,6 +376,8 @@ async function main() {
   if (unsupportedOrder.status !== 400) throw new Error(`unsupported order symbol was not rejected: ${JSON.stringify(unsupportedOrder)}`);
   const unsupportedBook = await apiRaw('GET', '/api/v1/book/snapshot?symbol=ETH-USD&depth=5');
   if (unsupportedBook.status !== 400) throw new Error(`unsupported book symbol was not rejected: ${JSON.stringify(unsupportedBook)}`);
+  const unsupportedQuant = await apiRaw('GET', '/api/v1/quant/microstructure?symbol=ETH-USD&depth=5&qty=1');
+  if (unsupportedQuant.status !== 400) throw new Error(`unsupported quant symbol was not rejected: ${JSON.stringify(unsupportedQuant)}`);
 
   const cournotApi = await apiJson('POST', '/api/v1/games/cournot/equilibrium', {
     a: 100,
@@ -412,6 +414,12 @@ async function main() {
   await navigate('nav-trading', '/trading', 'Place order');
   await waitForText('Quant microstructure');
   await waitForText('Microprice');
+  await waitForText('Execution planner');
+  await fill(tid('planner-qty'), '0.25', 'planner qty');
+  let since = markResponses();
+  await click(tid('planner-run'), 'run execution planner');
+  await waitForResponse('/api/v1/quant/execution-plan', 'execution planner', since);
+  await waitForText('Expected VWAP');
   await click(tid('trading-symbol-trigger'), 'symbol trigger');
   await waitForExpression(`!!document.querySelector(${JSON.stringify(tid('trading-symbol-BTC-USD'))})`, 'BTC-USD option');
   const ethVisible = await evaluate(`document.body.innerText.includes('ETH-USD')`);
@@ -444,7 +452,7 @@ async function main() {
   await fill(tid('order-price'), String(buyPrice), 'buy price');
   await fill(tid('order-qty'), '0.05', 'buy qty');
   await fill(tid('order-cid'), cid('ufb'), 'buy cid');
-  let since = markResponses();
+  since = markResponses();
   await click(tid('order-submit'), 'submit buy');
   await waitForResponse('/api/v1/orders', 'buy order', since);
   await waitForText('Order accepted');

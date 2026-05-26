@@ -81,6 +81,21 @@ GET  /api/v1/metrics/summary
      }
 ```
 
+## Quant analytics
+
+```
+GET /api/v1/quant/microstructure?symbol=BTC-USD&depth=50&qty=1
+  -> { best_bid, best_ask, mid, microprice, spread_bps,
+       bid_depth, ask_depth, imbalance, buy_sweep, sell_sweep,
+       used_bid_depth, used_ask_depth }
+
+POST /api/v1/quant/execution-plan
+  { symbol, side, qty, horizon_minutes, slices,
+    max_participation_pct, urgency: "passive"|"balanced"|"urgent" }
+  -> { benchmark_mid, expected_vwap, expected_slippage_bps,
+       participation_pct, risk_flags, schedule: [{ after_seconds, qty, limit_price, style }] }
+```
+
 ## AMM (proxied to ai-gateway)
 
 ```

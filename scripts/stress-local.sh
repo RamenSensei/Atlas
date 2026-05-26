@@ -406,6 +406,7 @@ async def read_burst() -> None:
         "/api/v1/risk/rules",
         "/api/v1/risk/recent_rejections?limit=20",
         "/api/v1/book/snapshot?symbol=BTC-USD&depth=50",
+        "/api/v1/quant/microstructure?symbol=BTC-USD&depth=50&qty=0.1",
         "/api/v1/fills/recent?limit=50",
         "/api/v1/games/tournament/sample",
     ]
@@ -424,6 +425,7 @@ async def ai_burst() -> None:
         ("/api/v1/amm/lp/il", {"price_t0": 100, "price_t1": 125}),
         ("/api/v1/web3/arbitrage", {"cex_bid": 1.05, "cex_ask": 1.02, "pool": {"reserve_x": 1000, "reserve_y": 1000, "fee_bps": 30}}),
         ("/api/v1/web3/batch_auction", {"bids": [{"price": 101, "qty": 1}], "asks": [{"price": 99, "qty": 1}]}),
+        ("/api/v1/quant/execution-plan", {"symbol": "BTC-USD", "side": "buy", "qty": 0.1, "horizon_minutes": 10, "slices": 4, "max_participation_pct": 20, "urgency": "balanced"}),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1, -1], [-1, 1]], "steps": 80}),
         ("/api/v1/rag/search", {"query": "stress test market microstructure", "k": 2}),
     ]
