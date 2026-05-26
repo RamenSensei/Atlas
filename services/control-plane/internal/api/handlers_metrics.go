@@ -24,13 +24,13 @@ import (
 // metricsSummaryResponse mirrors the documented GET /api/v1/metrics/summary
 // payload.
 type metricsSummaryResponse struct {
-	OrdersTotal   int64           `json:"orders_total"`
-	FillsTotal    int64           `json:"fills_total"`
-	RejectsTotal  int64           `json:"rejects_total"`
-	KillSwitchOn  bool            `json:"kill_switch_on"`
-	P99LatencyUs  int64           `json:"p99_latency_us"`
-	OrdersPerMin  []ordersPerMin  `json:"orders_per_min"`
-	Source        string          `json:"source"` // "live" | "demo"
+	OrdersTotal  int64          `json:"orders_total"`
+	FillsTotal   int64          `json:"fills_total"`
+	RejectsTotal int64          `json:"rejects_total"`
+	KillSwitchOn bool           `json:"kill_switch_on"`
+	P99LatencyUs int64          `json:"p99_latency_us"`
+	OrdersPerMin []ordersPerMin `json:"orders_per_min"`
+	Source       string         `json:"source"` // "live" | "demo"
 }
 
 // ordersPerMin is one point in the sparkline.
@@ -97,13 +97,27 @@ func (h *Handlers) tryLiveMetrics(ctx context.Context) (metricsSummaryResponse, 
 		Source:       "live",
 		OrdersPerMin: sparklineFromCounter(int64(parsed["atlas_orders_placed_total"])),
 	}
-	// Require at least one of the counters to be present in order to call
-	// this "live". This guards against scraping an unrelated endpoint that
-	// happens to return 200.
-	if out.OrdersTotal == 0 && out.FillsTotal == 0 && out.RejectsTotal == 0 && out.P99LatencyUs == 0 {
+	// Require at least one expected series to be present in order to call this
+	// "live". Counters are allowed to be zero on a fresh stack.
+	if !hasAnyMetric(parsed,
+		"atlas_orders_placed_total",
+		"atlas_fills_total",
+		"atlas_orders_rejected_total",
+		"atlas_kill_switch_active",
+		"atlas_order_latency_seconds:0.99",
+	) {
 		return metricsSummaryResponse{}, false
 	}
 	return out, true
+}
+
+func hasAnyMetric(parsed map[string]float64, keys ...string) bool {
+	for _, key := range keys {
+		if _, ok := parsed[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // parsePrometheusBody is a minimal text-format parser that returns the
@@ -149,7 +163,16 @@ func parsePrometheusBody(body io.Reader) map[string]float64 {
 			continue
 		}
 
-		out[name] = val
+		if name == "atlas_kill_switch_active" {
+			// The Rust metric is currently labelled by actor, so multiple time
+			// series can be present. A single active series means the global
+			// kill switch is active.
+			if prev, ok := out[name]; !ok || val > prev {
+				out[name] = val
+			}
+		} else {
+			out[name] = val
+		}
 		// Capture the {quantile=...} label for summaries.
 		if labels != "" {
 			for _, kv := range strings.Split(labels, ",") {
@@ -188,7 +211,7 @@ func sparklineFromCounter(total int64) []ordersPerMin {
 		// Trickle from ~70% to 100% of total across the window.
 		frac := 0.7 + 0.03*float64(i)
 		pts[i] = ordersPerMin{
-			TS:    now.Add(time.Duration(-(9-i)) * time.Minute),
+			TS:    now.Add(time.Duration(-(9 - i)) * time.Minute),
 			Value: int(math.Round(frac * float64(total) / 10.0)),
 		}
 	}

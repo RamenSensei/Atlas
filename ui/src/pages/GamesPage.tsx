@@ -88,7 +88,11 @@ function RegretMatchingSection(): React.ReactElement {
             Play 100 self-play steps and watch the average strategy converge to Nash.
           </p>
         </div>
-        <Button onClick={() => play.mutate()} disabled={play.isPending}>
+        <Button
+          data-testid="games-regret-run"
+          onClick={() => play.mutate()}
+          disabled={play.isPending}
+        >
           {play.isPending ? 'Running…' : 'Run 100 steps'}
         </Button>
       </CardHeader>
@@ -148,7 +152,9 @@ function RegretMatchingSection(): React.ReactElement {
               </p>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="display text-[26px] font-semibold tabular tracking-tight">
-                  {result ? formatNumber(result.exploitability, { maximumFractionDigits: 4 }) : '—'}
+                  <span data-testid="games-regret-exploitability">
+                    {result ? formatNumber(result.exploitability, { maximumFractionDigits: 4 }) : '—'}
+                  </span>
                 </span>
                 {result && result.exploitability < 0.01 ? (
                   <Check className="h-4 w-4 text-green-500" aria-label="Near zero" />

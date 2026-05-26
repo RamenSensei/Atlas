@@ -17,6 +17,7 @@ DEV_DIR="$ROOT_DIR/.dev"
 mkdir -p "$DEV_DIR"
 STACK_LOG="$DEV_DIR/e2e-stack.log"
 STACK_PID=""
+REPLAY_E2E_LOG="$ROOT_DIR/data/replay/e2e-click-${BASHPID:-$$}.bin"
 
 export COPYFILE_DISABLE="${COPYFILE_DISABLE:-1}"
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
@@ -30,6 +31,7 @@ cleanup() {
         wait "$STACK_PID" 2>/dev/null || true
     fi
     ./scripts/dev-down.sh >/dev/null 2>&1 || true
+    rm -f "$REPLAY_E2E_LOG"
     exit "$code"
 }
 trap cleanup EXIT INT TERM
@@ -80,6 +82,9 @@ for port in 50051 9091 9095 5173; do
         exit 1
     fi
 done
+
+mkdir -p "$ROOT_DIR/data/replay"
+printf 'atlas-mars e2e replay fixture\n' > "$REPLAY_E2E_LOG"
 
 echo "→ building runtime artifacts"
 cargo build -p order-gateway >/dev/null
@@ -333,10 +338,11 @@ async function waitJson(url) {
 }
 
 class CDP {
-  constructor(wsUrl) {
-    this.nextId = 1;
-    this.pending = new Map();
-    this.issues = [];
+	  constructor(wsUrl) {
+	    this.nextId = 1;
+	    this.pending = new Map();
+	    this.issues = [];
+	    this.responses = [];
     this.ws = new WebSocket(wsUrl);
     this.ready = new Promise((resolve, reject) => {
       this.ws.onopen = resolve;
@@ -357,12 +363,18 @@ class CDP {
       if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
         this.issues.push(`log: ${msg.params.entry.text || ''}`);
       }
-      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
-        const text = msg.params.args?.map((arg) => arg.value || arg.description || '').join(' ');
-        this.issues.push(`console: ${text}`);
-      }
-    };
-  }
+	      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+	        const text = msg.params.args?.map((arg) => arg.value || arg.description || '').join(' ');
+	        this.issues.push(`console: ${text}`);
+	      }
+	      if (msg.method === 'Network.responseReceived') {
+	        const { response } = msg.params;
+	        if (response.url.includes('127.0.0.1:5173') || response.url.includes('localhost:5173')) {
+	          this.responses.push({ url: response.url, status: response.status });
+	        }
+	      }
+	    };
+	  }
 
   async send(method, params = {}) {
     await this.ready;
@@ -398,60 +410,401 @@ async function main() {
   );
   const target = await targetResponse.json();
   const cdp = new CDP(target.webSocketDebuggerUrl);
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Log.enable');
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
+	  await cdp.send('Page.enable');
+	  await cdp.send('Runtime.enable');
+	  await cdp.send('Log.enable');
+	  await cdp.send('Network.enable');
+	  await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 1440,
     height: 1000,
     deviceScaleFactor: 1,
     mobile: false,
   });
 
-  async function navigate(route, expected) {
-    cdp.issues.length = 0;
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:5173${route}` });
-    await new Promise((resolve) => setTimeout(resolve, 1800));
-    const result = await cdp.send('Runtime.evaluate', {
-      expression: 'document.body.innerText',
-      returnByValue: true,
-    });
-    const text = String(result.result.value || '').toLowerCase();
-    for (const needle of expected) {
-      if (!text.includes(needle.toLowerCase())) {
-        throw new Error(`${route} missing visible text: ${needle}`);
-      }
-    }
-    if (cdp.issues.length > 0) {
-      throw new Error(`${route} browser errors:\n${cdp.issues.join('\n')}`);
-    }
-  }
+	  const tid = (id) => `[data-testid="${id}"]`;
+	  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const routes = [
-    ['/', ['Dashboard', 'Risk posture']],
-    ['/trading', ['Trading', 'Place order']],
-    ['/risk', ['Risk', 'Pre-trade rules']],
-    ['/replay', ['Replay', 'Replay logs']],
-    ['/amm', ['Automated market makers', 'Bonding curve']],
-    ['/mev', ['MEV', 'Opportunity']],
-    ['/games', ['Game theory', 'Regret matching']],
-    ['/copilot', ['Copilot', 'Pending approvals']],
-    ['/about', ['About', 'System diagram']],
-  ];
-  for (const [route, expected] of routes) {
-    await navigate(route, expected);
-  }
+	  async function evaluate(expression) {
+	    const result = await cdp.send('Runtime.evaluate', {
+	      expression,
+	      awaitPromise: true,
+	      returnByValue: true,
+	    });
+	    if (result.exceptionDetails) {
+	      throw new Error(result.exceptionDetails.text || JSON.stringify(result.exceptionDetails));
+	    }
+	    return result.result.value;
+	  }
 
-  await cdp.send('Page.navigate', { url: 'http://127.0.0.1:5173/trading' });
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  const screenshot = await cdp.send('Page.captureScreenshot', {
-    format: 'png',
-    captureBeyondViewport: false,
-  });
-  await fs.writeFile('.dev/e2e-trading.png', Buffer.from(screenshot.data, 'base64'));
-  cdp.close();
-  console.log('  ok: browser routes rendered without console errors');
-}
+	  async function waitForExpression(expression, label, timeoutMs = 12000) {
+	    const deadline = Date.now() + timeoutMs;
+	    let last = '';
+	    while (Date.now() < deadline) {
+	      try {
+	        const value = await evaluate(expression);
+	        if (value) return value;
+	        last = String(value);
+	      } catch (err) {
+	        last = err instanceof Error ? err.message : String(err);
+	      }
+	      await delay(200);
+	    }
+	    throw new Error(`timed out waiting for ${label}; last=${last}`);
+	  }
+
+	  async function waitForText(text, timeoutMs) {
+	    await waitForExpression(
+	      `document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`,
+	      `visible text "${text}"`,
+	      timeoutMs,
+	    );
+	  }
+
+	  async function click(selector, label = selector) {
+	    const quoted = JSON.stringify(selector);
+	    await waitForExpression(
+	      `(() => {
+	        const el = document.querySelector(${quoted});
+	        return !!el && !el.matches(':disabled,[aria-disabled="true"]') && el.getClientRects().length > 0;
+	      })()`,
+	      `clickable ${label}`,
+	    );
+	    await evaluate(`(() => {
+	      const el = document.querySelector(${quoted});
+	      el.scrollIntoView({ block: 'center', inline: 'center' });
+	      return true;
+	    })()`);
+	    const point = await evaluate(`(() => {
+	      const el = document.querySelector(${quoted});
+	      const rect = el.getBoundingClientRect();
+	      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+	    })()`);
+	    await cdp.send('Input.dispatchMouseEvent', {
+	      type: 'mouseMoved',
+	      x: point.x,
+	      y: point.y,
+	    });
+	    await cdp.send('Input.dispatchMouseEvent', {
+	      type: 'mousePressed',
+	      x: point.x,
+	      y: point.y,
+	      button: 'left',
+	      clickCount: 1,
+	    });
+	    await cdp.send('Input.dispatchMouseEvent', {
+	      type: 'mouseReleased',
+	      x: point.x,
+	      y: point.y,
+	      button: 'left',
+	      clickCount: 1,
+	    });
+	    await delay(250);
+	  }
+
+	  async function fill(selector, value, label = selector) {
+	    const quoted = JSON.stringify(selector);
+	    const encoded = JSON.stringify(value);
+	    await waitForExpression(
+	      `(() => {
+	        const el = document.querySelector(${quoted});
+	        return !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
+	      })()`,
+	      `fillable ${label}`,
+	    );
+	    await evaluate(`(() => {
+	      const el = document.querySelector(${quoted});
+	      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+	      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${encoded});
+	      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ${encoded} }));
+	      el.dispatchEvent(new Event('change', { bubbles: true }));
+	      return el.value;
+	    })()`);
+	    await delay(100);
+	  }
+
+	  async function exists(selector) {
+	    return Boolean(await evaluate(`!!document.querySelector(${JSON.stringify(selector)})`));
+	  }
+
+	  async function navigate(route, expected) {
+	    cdp.issues.length = 0;
+	    await cdp.send('Page.navigate', { url: `http://127.0.0.1:5173${route}` });
+	    await waitForExpression(
+	      "document.readyState === 'complete' || document.readyState === 'interactive'",
+	      `${route} document ready`,
+	    );
+	    for (const needle of expected) {
+	      await waitForText(needle);
+	    }
+	    assertNoBrowserErrors(route);
+	  }
+
+	  async function navClick(testId, route, expectedText) {
+	    cdp.issues.length = 0;
+	    await click(tid(testId), testId);
+	    await waitForExpression(
+	      `window.location.pathname === ${JSON.stringify(route)}`,
+	      `route ${route}`,
+	    );
+	    await waitForText(expectedText);
+	    assertNoBrowserErrors(route);
+	  }
+
+	  function markResponses() {
+	    return cdp.responses.length;
+	  }
+
+	  async function waitForResponse(path, label, since) {
+	    const deadline = Date.now() + 15000;
+	    while (Date.now() < deadline) {
+	      const response = cdp.responses
+	        .slice(since)
+	        .find((r) => r.url.includes(path) && r.status >= 200 && r.status < 400);
+	      if (response) return response;
+	      await delay(200);
+	    }
+	    const seen = cdp.responses.slice(since).map((r) => `${r.status} ${r.url}`).join('\n');
+	    throw new Error(`timed out waiting for ${label} response (${path}); seen:\n${seen}`);
+	  }
+
+	  async function apiJson(method, pathName, body) {
+	    const response = await fetch(`http://127.0.0.1:9091${pathName}`, {
+	      method,
+	      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+	      body: body ? JSON.stringify(body) : undefined,
+	    });
+	    const text = await response.text();
+	    const parsed = text ? JSON.parse(text) : null;
+	    if (!response.ok) {
+	      throw new Error(`${method} ${pathName} -> ${response.status}: ${text}`);
+	    }
+	    return parsed;
+	  }
+
+	  function assertNoBrowserErrors(label) {
+	    if (cdp.issues.length > 0) {
+	      throw new Error(`${label} browser errors:\n${cdp.issues.join('\n')}`);
+	    }
+	  }
+
+	  async function verifyRoutesAndChromeControls() {
+	    await navigate('/', ['Dashboard', 'Risk posture']);
+	    const wasDark = await evaluate("document.documentElement.classList.contains('dark')");
+	    await click(tid('theme-toggle'), 'theme toggle');
+	    await waitForExpression(
+	      `document.documentElement.classList.contains('dark') !== ${JSON.stringify(wasDark)}`,
+	      'theme toggled',
+	    );
+	    await click(tid('theme-toggle'), 'theme toggle reset');
+
+	    await click(tid('sidebar-toggle'), 'collapse sidebar');
+	    await waitForExpression(
+	      `${JSON.stringify(true)} === (document.querySelector(${JSON.stringify(tid('sidebar-toggle'))})?.getAttribute('aria-pressed') === 'true')`,
+	      'sidebar collapsed',
+	    );
+	    await click(tid('sidebar-toggle'), 'expand sidebar');
+
+	    const navTargets = [
+	      ['nav-trading', '/trading', 'Place order'],
+	      ['nav-risk', '/risk', 'Pre-trade rules'],
+	      ['nav-replay', '/replay', 'Replay logs'],
+	      ['nav-amm', '/amm', 'Bonding curve'],
+	      ['nav-mev', '/mev', 'Opportunity'],
+	      ['nav-game-theory', '/games', 'Regret matching'],
+	      ['nav-copilot', '/copilot', 'Pending approvals'],
+	      ['nav-about', '/about', 'System diagram'],
+	      ['nav-dashboard', '/', 'Risk posture'],
+	    ];
+	    for (const [testId, route, expected] of navTargets) {
+	      await navClick(testId, route, expected);
+	    }
+	  }
+
+	  async function verifyTradingClicks() {
+	    await apiJson('POST', '/api/v1/kill-switch', { on: false, actor: 'e2e-ui' });
+	    await navClick('nav-trading', '/trading', 'Place order');
+
+	    const buyPrice = 117.25;
+	    const buyCid = `ui-buy-${Date.now()}`;
+	    await fill(tid('order-price'), String(buyPrice), 'order price');
+	    await fill(tid('order-qty'), '0.123', 'order quantity');
+	    await fill(tid('order-cid'), buyCid, 'client order id');
+	    let since = markResponses();
+	    await click(tid('order-submit'), 'submit buy order');
+	    await waitForResponse('/api/v1/orders', 'buy order', since);
+	    await waitForText('Order accepted');
+	    await click(tid('trading-tab-mine'), 'your orders tab');
+	    await waitForText('BUY');
+
+	    const book = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
+	    if (!book.bids.some(([price]) => Math.abs(price - buyPrice) < 1e-9)) {
+	      throw new Error(`resting UI buy order missing from backend book: ${JSON.stringify(book.bids)}`);
+	    }
+
+	    await click(tid('order-side-sell'), 'sell side toggle');
+	    await waitForExpression(
+	      `document.querySelector(${JSON.stringify(tid('order-side-sell'))})?.getAttribute('aria-pressed') === 'true'`,
+	      'sell side active',
+	    );
+	    await waitForText('Sell BTC-USD');
+	    await fill(tid('order-price'), String(buyPrice), 'sell price');
+	    await fill(tid('order-qty'), '0.023', 'sell quantity');
+	    await fill(tid('order-cid'), `ui-sell-${Date.now()}`, 'sell client order id');
+	    since = markResponses();
+	    await click(tid('order-submit'), 'submit sell order');
+	    await waitForResponse('/api/v1/orders', 'sell order', since);
+	    await click(tid('trading-tab-mine'), 'your orders tab after sell');
+	    await waitForText('SELL');
+	    const postSellBook = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
+	    const remainingBid = postSellBook.bids.find(([price]) => Math.abs(price - buyPrice) < 1e-9);
+	    if (!remainingBid || remainingBid[1] >= 0.123) {
+	      throw new Error(`crossing UI sell did not reduce backend bid qty: ${JSON.stringify(postSellBook.bids)}`);
+	    }
+	    assertNoBrowserErrors('trading click workflow');
+	  }
+
+	  async function verifyRiskClicks() {
+	    await navClick('nav-risk', '/risk', 'Kill switch is');
+	    await fill(tid('risk-actor'), 'e2e-ui@local', 'risk actor');
+	    await fill(tid('risk-reason'), 'browser click-through e2e', 'risk reason');
+
+	    let since = markResponses();
+	    await click(tid('risk-kill-toggle'), 'engage kill switch');
+	    await click(tid('risk-apply'), 'apply kill switch on');
+	    await waitForResponse('/api/v1/kill-switch', 'kill switch on', since);
+	    await waitForText('HALTED');
+	    let metrics = await apiJson('GET', '/api/v1/metrics/summary');
+	    if (metrics.kill_switch_on !== true) {
+	      throw new Error('kill switch UI click did not halt backend trading');
+	    }
+
+	    since = markResponses();
+	    await click(tid('risk-kill-toggle'), 'disengage kill switch');
+	    await click(tid('risk-apply'), 'apply kill switch off');
+	    await waitForResponse('/api/v1/kill-switch', 'kill switch off', since);
+	    await waitForText('LIVE');
+	    metrics = await apiJson('GET', '/api/v1/metrics/summary');
+	    if (metrics.kill_switch_on !== false) {
+	      throw new Error('kill switch UI click did not resume backend trading');
+	    }
+	    assertNoBrowserErrors('risk click workflow');
+	  }
+
+	  async function verifyReplayClicks() {
+	    await navClick('nav-replay', '/replay', 'Replay logs');
+	    await waitForExpression(
+	      `document.querySelectorAll(${JSON.stringify(tid('replay-log-row'))}).length > 0`,
+	      'at least one replay log',
+	    );
+	    await click(tid('replay-log-row'), 'first replay log');
+	    const since = markResponses();
+	    await click(tid('replay-run'), 'run replay');
+	    await waitForResponse('/api/v1/replay/run', 'replay run', since);
+	    await waitForText('Checksum');
+	    assertNoBrowserErrors('replay click workflow');
+	  }
+
+	  async function verifyAmmClicks() {
+	    await navClick('nav-amm', '/amm', 'Bonding curve');
+	    let since = markResponses();
+	    await click(tid('amm-v2-simulate'), 'AMM v2 simulate');
+	    await waitForResponse('/api/v1/amm/v2/swap', 'AMM v2 swap', since);
+	    await waitForText('Effective price');
+
+	    await click(tid('amm-tab-v3'), 'AMM v3 tab');
+	    since = markResponses();
+	    await click(tid('amm-v3-simulate'), 'AMM v3 simulate');
+	    await waitForResponse('/api/v1/amm/v3/swap', 'AMM v3 swap', since);
+	    await waitForText('Ticks crossed');
+
+	    await click(tid('amm-tab-lp'), 'AMM LP tab');
+	    since = markResponses();
+	    await click(tid('amm-lp-compute'), 'compute impermanent loss');
+	    await waitForResponse('/api/v1/amm/lp/il', 'AMM LP IL', since);
+	    await waitForText('LP value');
+	    assertNoBrowserErrors('AMM click workflow');
+	  }
+
+	  async function verifyMevClicks() {
+	    await navClick('nav-mev', '/mev', 'Opportunity');
+	    let since = markResponses();
+	    await click(tid('mev-arb-scan'), 'scan arbitrage');
+	    await waitForResponse('/api/v1/web3/arbitrage', 'arbitrage scan', since);
+	    await waitForText('Optimal size');
+
+	    await click(tid('mev-tab-sandwich'), 'sandwich tab');
+	    since = markResponses();
+	    await click(tid('mev-sandwich-simulate'), 'simulate sandwich');
+	    await waitForResponse('/api/v1/web3/sandwich', 'sandwich simulation', since);
+	    await waitForText('Victim received');
+
+	    await click(tid('mev-tab-batch'), 'batch auction tab');
+	    await click(tid('mev-add-bid'), 'add bid');
+	    await click(tid('mev-add-ask'), 'add ask');
+	    since = markResponses();
+	    await click(tid('mev-batch-match'), 'match batch auction');
+	    await waitForResponse('/api/v1/web3/batch_auction', 'batch auction', since);
+	    await waitForText('Clearing price');
+	    assertNoBrowserErrors('MEV click workflow');
+	  }
+
+	  async function verifyGameClicks() {
+	    await navClick('nav-game-theory', '/games', 'Regret matching');
+	    const since = markResponses();
+	    await click(tid('games-regret-run'), 'run regret matching');
+	    await waitForResponse('/api/v1/games/regret_matching/play', 'regret matching', since);
+	    await waitForExpression(
+	      `(() => {
+	        const text = document.querySelector(${JSON.stringify(tid('games-regret-exploitability'))})?.innerText.trim() || '';
+	        return Number.isFinite(Number(text.replaceAll(',', '')));
+	      })()`,
+	      'regret exploitability rendered',
+	    );
+	    assertNoBrowserErrors('game theory click workflow');
+	  }
+
+	  async function verifyCopilotClicks() {
+	    await navClick('nav-copilot', '/copilot', 'Pending approvals');
+	    await fill(tid('copilot-query'), 'Explain an E2E latency anomaly in BTC-USD.', 'copilot query');
+	    let since = markResponses();
+	    await click(tid('copilot-investigate'), 'investigate');
+	    await waitForResponse('/api/v1/copilot/investigate', 'copilot investigation', since);
+	    await waitForText('Committee transcript');
+	    if (await exists(tid('copilot-experiment-toggle'))) {
+	      await click(tid('copilot-experiment-toggle'), 'experiment config toggle');
+	      await waitForText('read-only');
+	    }
+
+	    await waitForExpression(
+	      `document.querySelectorAll(${JSON.stringify(tid('approval-approve'))}).length > 0`,
+	      'approval approve button',
+	    );
+	    since = markResponses();
+	    await click(tid('approval-approve'), 'approve pending action');
+	    await waitForResponse('/api/v1/copilot/approvals/', 'approval decision', since);
+	    await waitForText('Approved');
+	    assertNoBrowserErrors('copilot click workflow');
+	  }
+
+	  await verifyRoutesAndChromeControls();
+	  await verifyTradingClicks();
+	  await verifyRiskClicks();
+	  await verifyReplayClicks();
+	  await verifyAmmClicks();
+	  await verifyMevClicks();
+	  await verifyGameClicks();
+	  await verifyCopilotClicks();
+
+	  await cdp.send('Page.navigate', { url: 'http://127.0.0.1:5173/trading' });
+	  await waitForText('Place order');
+	  const screenshot = await cdp.send('Page.captureScreenshot', {
+	    format: 'png',
+	    captureBeyondViewport: false,
+	  });
+	  await fs.writeFile('.dev/e2e-trading.png', Buffer.from(screenshot.data, 'base64'));
+	  cdp.close();
+	  console.log('  ok: browser routes and click-through workflows passed');
+	}
 
 try {
   await main();

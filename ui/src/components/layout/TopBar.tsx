@@ -63,6 +63,7 @@ export function TopBar(): React.ReactElement {
           <button
             type="button"
             onClick={toggle}
+            data-testid="theme-toggle"
             aria-label="Toggle theme"
             aria-pressed={isDark}
             className={cn(

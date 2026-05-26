@@ -142,6 +142,7 @@ export interface MetricsSummary {
   kill_switch_on: boolean;
   p99_latency_us: number;
   orders_per_min: MetricPoint[];
+  source?: 'live' | 'demo' | string;
 }
 
 // ----- AMM -------------------------------------------------------------------
@@ -259,8 +260,8 @@ export interface BatchAuctionResponse {
   matched_qty: number;
   total_surplus: number;
   fully_cow_matched_pct: number;
-  residual_bids: BatchOrder[];
-  residual_asks: BatchOrder[];
+  residual_bids: number;
+  residual_asks: number;
 }
 
 // ----- Game theory -----------------------------------------------------------

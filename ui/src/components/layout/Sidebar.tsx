@@ -101,6 +101,7 @@ export function Sidebar(): React.ReactElement {
         <button
           type="button"
           onClick={toggle}
+          data-testid="sidebar-toggle"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-pressed={collapsed}
           className={cn(
@@ -143,6 +144,7 @@ function NavSection({
             <NavLink
               to={it.to}
               end={it.end}
+              data-testid={`nav-${it.label.toLowerCase().replaceAll(' ', '-')}`}
               title={collapsed ? it.label : undefined}
               className={({ isActive }) =>
                 cn(

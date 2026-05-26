@@ -49,9 +49,15 @@ export function AmmPage(): React.ReactElement {
       />
       <Tabs defaultValue="v2">
         <TabsList>
-          <TabsTrigger value="v2">V2 (constant product)</TabsTrigger>
-          <TabsTrigger value="v3">V3 (concentrated)</TabsTrigger>
-          <TabsTrigger value="lp">LP / Impermanent loss</TabsTrigger>
+          <TabsTrigger value="v2" data-testid="amm-tab-v2">
+            V2 (constant product)
+          </TabsTrigger>
+          <TabsTrigger value="v3" data-testid="amm-tab-v3">
+            V3 (concentrated)
+          </TabsTrigger>
+          <TabsTrigger value="lp" data-testid="amm-tab-lp">
+            LP / Impermanent loss
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="v2">
           <V2Tab />
@@ -166,6 +172,7 @@ function V2Tab(): React.ReactElement {
             <Button
               size="lg"
               className="w-full"
+              data-testid="amm-v2-simulate"
               disabled={!valid || swap.isPending}
               onClick={() => swap.mutate()}
             >
@@ -419,6 +426,7 @@ function V3Tab(): React.ReactElement {
             <Button
               size="lg"
               className="w-full"
+              data-testid="amm-v3-simulate"
               disabled={swap.isPending}
               onClick={() => swap.mutate()}
             >
@@ -575,6 +583,7 @@ function LpTab(): React.ReactElement {
             <Button
               size="lg"
               className="w-full"
+              data-testid="amm-lp-compute"
               disabled={il.isPending}
               onClick={() => il.mutate()}
             >

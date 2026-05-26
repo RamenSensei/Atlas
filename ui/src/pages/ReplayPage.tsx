@@ -87,6 +87,7 @@ export function ReplayPage(): React.ReactElement {
               </CardTitle>
               <Button
                 size="sm"
+                data-testid="replay-run"
                 disabled={!selected || run.isPending}
                 onClick={() => selected && run.mutate(selected)}
               >
@@ -208,6 +209,8 @@ function LogList({
           <li key={l.name}>
             <button
               type="button"
+              data-testid="replay-log-row"
+              data-log-name={l.name}
               onClick={() => onSelect(l.name)}
               className={cn(
                 'flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors duration-150',

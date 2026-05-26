@@ -38,9 +38,15 @@ export function MevPage(): React.ReactElement {
       />
       <Tabs defaultValue="arb">
         <TabsList>
-          <TabsTrigger value="arb">Arbitrage</TabsTrigger>
-          <TabsTrigger value="sand">Sandwich</TabsTrigger>
-          <TabsTrigger value="batch">Batch auction</TabsTrigger>
+          <TabsTrigger value="arb" data-testid="mev-tab-arb">
+            Arbitrage
+          </TabsTrigger>
+          <TabsTrigger value="sand" data-testid="mev-tab-sandwich">
+            Sandwich
+          </TabsTrigger>
+          <TabsTrigger value="batch" data-testid="mev-tab-batch">
+            Batch auction
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="arb">
           <ArbitrageTab />
@@ -111,6 +117,7 @@ function ArbitrageTab(): React.ReactElement {
             <Button
               size="lg"
               className="w-full"
+              data-testid="mev-arb-scan"
               disabled={scan.isPending}
               onClick={() => scan.mutate()}
             >
@@ -312,7 +319,13 @@ function SandwichTab(): React.ReactElement {
               <Field id="vdx" label="Victim Δx" value={victimDx} onChange={setVictimDx} />
               <Field id="acap" label="Attacker capital" value={attackerCap} onChange={setAttackerCap} />
             </div>
-            <Button size="lg" className="w-full" disabled={sim.isPending} onClick={() => sim.mutate()}>
+            <Button
+              size="lg"
+              className="w-full"
+              data-testid="mev-sandwich-simulate"
+              disabled={sim.isPending}
+              onClick={() => sim.mutate()}
+            >
               {sim.isPending ? 'Simulating…' : 'Simulate sandwich'}
             </Button>
           </div>
@@ -404,6 +417,7 @@ function BatchAuctionTab(): React.ReactElement {
           <Button
             variant="outline"
             size="sm"
+            data-testid="mev-add-bid"
             onClick={() => setBids((b) => [...b, { price: 100, qty: 1 }])}
           >
             <Plus className="h-3.5 w-3.5" /> Add bid
@@ -420,6 +434,7 @@ function BatchAuctionTab(): React.ReactElement {
           <Button
             variant="outline"
             size="sm"
+            data-testid="mev-add-ask"
             onClick={() => setAsks((a) => [...a, { price: 100, qty: 1 }])}
           >
             <Plus className="h-3.5 w-3.5" /> Add ask
@@ -431,7 +446,12 @@ function BatchAuctionTab(): React.ReactElement {
       </Card>
 
       <div className="flex flex-col gap-2 lg:col-span-2">
-        <Button size="lg" disabled={match.isPending} onClick={() => match.mutate()}>
+        <Button
+          size="lg"
+          data-testid="mev-batch-match"
+          disabled={match.isPending}
+          onClick={() => match.mutate()}
+        >
           {match.isPending ? 'Matching…' : 'Match auction'}
         </Button>
       </div>
@@ -466,7 +486,7 @@ function BatchAuctionTab(): React.ReactElement {
               <CardTitle>Residual bids</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <ResidualTable rows={result.residual_bids} side="bid" />
+              <ResidualQuantity qty={result.residual_bids} side="bid" />
             </CardContent>
           </Card>
           <Card>
@@ -474,7 +494,7 @@ function BatchAuctionTab(): React.ReactElement {
               <CardTitle>Residual asks</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <ResidualTable rows={result.residual_asks} side="ask" />
+              <ResidualQuantity qty={result.residual_asks} side="ask" />
             </CardContent>
           </Card>
         </>
@@ -551,34 +571,32 @@ function OrderEditor({
   );
 }
 
-function ResidualTable({ rows, side }: { rows: BatchOrder[]; side: 'bid' | 'ask' }): React.ReactElement {
-  if (rows.length === 0) {
+function ResidualQuantity({
+  qty,
+  side,
+}: {
+  qty: number;
+  side: 'bid' | 'ask';
+}): React.ReactElement {
+  if (qty <= 0) {
     return <Empty title="Fully matched" description="No residual orders on this side." size="sm" />;
   }
   return (
-    <table className="w-full text-[13px]">
-      <thead>
-        <tr className="border-b border-neutral-200 bg-neutral-50/60 text-[10px] uppercase tracking-[0.08em] text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/30 dark:text-neutral-400">
-          <th className="px-3 py-2 text-left font-medium">Price</th>
-          <th className="px-3 py-2 text-right font-medium">Qty</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900">
-        {rows.map((r, i) => (
-          <tr key={i}>
-            <td
-              className={cn(
-                'px-3 py-1.5 font-mono',
-                side === 'bid' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400',
-              )}
-            >
-              {formatPrice(r.price)}
-            </td>
-            <td className="px-3 py-1.5 text-right font-mono">{formatQty(r.qty)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="p-4">
+      <div className="rounded-md border border-neutral-200 px-3 py-3 dark:border-neutral-800">
+        <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-neutral-500 dark:text-neutral-400">
+          Residual {side === 'bid' ? 'bid' : 'ask'} qty
+        </p>
+        <p
+          className={cn(
+            'mt-1 font-mono text-[20px] font-semibold tabular',
+            side === 'bid' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400',
+          )}
+        >
+          {formatQty(qty)}
+        </p>
+      </div>
+    </div>
   );
 }
 

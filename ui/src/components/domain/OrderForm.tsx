@@ -82,13 +82,23 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
   );
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form data-testid="order-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
       {/* Side toggle */}
       <div className="grid grid-cols-2 gap-2">
-        <SideToggle active={side === 'buy'} onClick={() => setSide('buy')} intent="buy">
+        <SideToggle
+          active={side === 'buy'}
+          onClick={() => setSide('buy')}
+          intent="buy"
+          testId="order-side-buy"
+        >
           Buy
         </SideToggle>
-        <SideToggle active={side === 'sell'} onClick={() => setSide('sell')} intent="sell">
+        <SideToggle
+          active={side === 'sell'}
+          onClick={() => setSide('sell')}
+          intent="sell"
+          testId="order-side-sell"
+        >
           Sell
         </SideToggle>
       </div>
@@ -130,6 +140,7 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         <Label htmlFor="order-price">Price</Label>
         <Input
           id="order-price"
+          data-testid="order-price"
           type="number"
           step="0.01"
           monospace
@@ -145,6 +156,7 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         <Label htmlFor="order-qty">Quantity</Label>
         <Input
           id="order-qty"
+          data-testid="order-qty"
           type="number"
           step="0.0001"
           monospace
@@ -159,6 +171,7 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         <Label htmlFor="order-cid">Client order id (optional)</Label>
         <Input
           id="order-cid"
+          data-testid="order-cid"
           monospace
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
@@ -168,6 +181,7 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
 
       <Button
         type="submit"
+        data-testid="order-submit"
         disabled={disabled || mutation.isPending}
         className={cn(
           side === 'buy'
@@ -187,11 +201,13 @@ function SideToggle({
   active,
   intent,
   onClick,
+  testId,
   children,
 }: {
   active: boolean;
   intent: 'buy' | 'sell';
   onClick: () => void;
+  testId?: string;
   children: React.ReactNode;
 }): React.ReactElement {
   const colorActive =
@@ -202,6 +218,7 @@ function SideToggle({
     <button
       type="button"
       onClick={onClick}
+      data-testid={testId}
       aria-pressed={active}
       className={cn(
         'inline-flex h-9 items-center justify-center rounded-md border text-[13px] font-medium uppercase tracking-[0.05em] transition-colors duration-150',

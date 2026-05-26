@@ -140,8 +140,12 @@ export function TradingPage(): React.ReactElement {
           <CardHeader className="pb-0">
             <Tabs defaultValue="recent">
               <TabsList>
-                <TabsTrigger value="recent">Recent</TabsTrigger>
-                <TabsTrigger value="mine">Your orders</TabsTrigger>
+                <TabsTrigger value="recent" data-testid="trading-tab-recent">
+                  Recent
+                </TabsTrigger>
+                <TabsTrigger value="mine" data-testid="trading-tab-mine">
+                  Your orders
+                </TabsTrigger>
               </TabsList>
               <TabsContent value="recent" className="mt-3">
                 <RecentFillsList fills={fills.data?.fills ?? []} isLoading={fills.isLoading} />

@@ -65,6 +65,7 @@ export function CopilotPage(): React.ReactElement {
             </CardHeader>
             <CardContent>
               <Textarea
+                data-testid="copilot-query"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="e.g. The BTC-USD inside spread widened to 8 bps for 30 minutes around 14:00 UTC. What might explain it?"
@@ -76,6 +77,7 @@ export function CopilotPage(): React.ReactElement {
                   config.
                 </p>
                 <Button
+                  data-testid="copilot-investigate"
                   onClick={() => investigate.mutate()}
                   disabled={!query.trim() || investigate.isPending}
                   size="md"
@@ -217,6 +219,7 @@ function ExperimentConfigBlock({
       <CardHeader className="pb-2">
         <button
           type="button"
+          data-testid="copilot-experiment-toggle"
           onClick={() => setOpen((o) => !o)}
           className="-mx-1 flex w-full items-center justify-between rounded px-1 py-1 text-left"
           aria-expanded={open}

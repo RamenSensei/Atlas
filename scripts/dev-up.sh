@@ -79,6 +79,7 @@ start control-plane "$CP_BIN" \
     --addr=:9091 \
     --gateway=127.0.0.1:50051 \
     --ai-gateway-url=http://127.0.0.1:9095 \
+    --metrics-url=http://127.0.0.1:9092/metrics \
     --ui-dist="$ROOT_DIR/ui/dist"
 
 # 4. Vite UI

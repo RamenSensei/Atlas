@@ -14,7 +14,7 @@ import { api, ApiError } from '@/lib/api';
 import { useDocumentTitle } from '@/lib/hooks/useDocumentTitle';
 import { formatClock, truncateId } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import type { RiskRejection, RiskRule } from '@/lib/types';
+import type { MetricsSummary, RiskRejection, RiskRule } from '@/lib/types';
 
 export function RiskPage(): React.ReactElement {
   useDocumentTitle('Risk');
@@ -38,16 +38,23 @@ export function RiskPage(): React.ReactElement {
     refetchInterval: 10_000,
   });
 
-  const halted = metrics.data?.kill_switch_on === true;
-
-  const [pending, setPending] = React.useState<boolean>(halted);
+  const remoteHalted = metrics.data?.kill_switch_on === true;
+  const [pending, setPending] = React.useState<boolean>(remoteHalted);
   const [reason, setReason] = React.useState<string>('');
   const [actor, setActor] = React.useState<string>('operator@local');
+  const [knownHalted, setKnownHalted] = React.useState<boolean | null>(null);
+
+  const halted = knownHalted ?? remoteHalted;
 
   // Sync local toggle when remote state updates.
   React.useEffect(() => {
-    setPending(halted);
-  }, [halted]);
+    if (metrics.data?.source === 'live') {
+      setKnownHalted(remoteHalted);
+      setPending(remoteHalted);
+      return;
+    }
+    if (knownHalted === null) setPending(remoteHalted);
+  }, [knownHalted, metrics.data?.source, remoteHalted]);
 
   const apply = useMutation({
     mutationFn: () =>
@@ -57,6 +64,12 @@ export function RiskPage(): React.ReactElement {
         actor: actor.trim() || undefined,
       }),
     onSuccess: (data) => {
+      setKnownHalted(data.kill_switch.on);
+      setPending(data.kill_switch.on);
+      const patchMetrics = (old: MetricsSummary | undefined): MetricsSummary | undefined =>
+        old ? { ...old, kill_switch_on: data.kill_switch.on } : old;
+      qc.setQueryData<MetricsSummary>(['metrics-summary'], patchMetrics);
+      qc.setQueryData<MetricsSummary>(['metrics-summary-killswitch'], patchMetrics);
       publish({
         variant: data.kill_switch.on ? 'danger' : 'success',
         title: data.kill_switch.on ? 'Kill switch engaged' : 'Trading resumed',
@@ -115,6 +128,7 @@ export function RiskPage(): React.ReactElement {
                   </Label>
                   <Input
                     id="ks-actor"
+                    data-testid="risk-actor"
                     monospace
                     value={actor}
                     onChange={(e) => setActor(e.target.value)}
@@ -127,7 +141,12 @@ export function RiskPage(): React.ReactElement {
                       Desired state
                     </Label>
                     <div className="flex h-9 items-center gap-3 rounded-md border border-neutral-200 px-3 dark:border-neutral-800">
-                      <Switch id="ks-toggle" checked={pending} onCheckedChange={setPending} />
+                      <Switch
+                        id="ks-toggle"
+                        data-testid="risk-kill-toggle"
+                        checked={pending}
+                        onCheckedChange={setPending}
+                      />
                       <span className="text-sm">{pending ? 'Halt' : 'Run'}</span>
                     </div>
                   </div>
@@ -139,6 +158,7 @@ export function RiskPage(): React.ReactElement {
                 </Label>
                 <Textarea
                   id="ks-reason"
+                  data-testid="risk-reason"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="e.g. observing latency anomaly on BTC-USD"
@@ -150,6 +170,7 @@ export function RiskPage(): React.ReactElement {
             <div className="flex flex-col gap-3 self-start md:items-end">
               <Button
                 variant={pending ? 'destructive' : 'default'}
+                data-testid="risk-apply"
                 onClick={() => apply.mutate()}
                 disabled={!dirty || apply.isPending}
                 size="lg"

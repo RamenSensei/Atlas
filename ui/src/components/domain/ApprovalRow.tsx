@@ -65,6 +65,7 @@ export function ApprovalRow({ item, actor, onResolved }: ApprovalRowProps): Reac
         <Button
           variant="outline"
           size="sm"
+          data-testid="approval-approve"
           disabled={decide.isPending}
           onClick={() => decide.mutate({ decision: 'approve' })}
           className="flex-1"
@@ -74,6 +75,7 @@ export function ApprovalRow({ item, actor, onResolved }: ApprovalRowProps): Reac
         <Button
           variant="outline"
           size="sm"
+          data-testid="approval-reject"
           disabled={decide.isPending}
           onClick={() => decide.mutate({ decision: 'reject' })}
           className="flex-1"
