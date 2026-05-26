@@ -43,10 +43,11 @@ import (
 // GW can be nil when the order-gateway is unreachable; trading endpoints
 // then return 503 while AI / Web3 / committee endpoints remain available.
 type Handlers struct {
-	GW         *gateway.Client
-	AI         *proxy.AIGateway
-	Version    string
-	MetricsURL string
+	GW          *gateway.Client
+	AI          *proxy.AIGateway
+	Version     string
+	GatewayAddr string
+	MetricsURL  string
 }
 
 // HealthHandler reports the health of the control plane, the upstream

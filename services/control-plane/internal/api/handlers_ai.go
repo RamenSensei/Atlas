@@ -90,17 +90,22 @@ func (h *Handlers) SystemInfoHandler(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	// gateway
+	gatewayAddr := h.GatewayAddr
+	if gatewayAddr == "" {
+		gatewayAddr = "gRPC"
+	}
+	gatewayHealthy := false
 	if h.GW != nil {
 		ctx, cancel := withTimeout(r.Context(), 2*time.Second)
 		_, err := h.GW.HealthCheck(ctx)
 		cancel()
-		services = append(services, map[string]any{
-			"name":    "order-gateway",
-			"healthy": err == nil,
-			"address": "gRPC",
-		})
+		gatewayHealthy = err == nil
 	}
+	services = append(services, map[string]any{
+		"name":    "order-gateway",
+		"healthy": gatewayHealthy,
+		"address": gatewayAddr,
+	})
 
 	// ai-gateway
 	if h.AI != nil && h.AI.BaseURL != "" {

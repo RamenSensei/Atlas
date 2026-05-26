@@ -95,10 +95,11 @@ func main() {
 	ai := proxy.NewAIGateway(*aiURL)
 
 	handlers := &api.Handlers{
-		GW:         gw,
-		AI:         ai,
-		Version:    version,
-		MetricsURL: *metricsURL,
+		GW:          gw,
+		AI:          ai,
+		Version:     version,
+		GatewayAddr: *gwAddr,
+		MetricsURL:  *metricsURL,
 	}
 
 	mux := buildMux(handlers, *uiDist)

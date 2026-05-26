@@ -4,6 +4,7 @@ import { ExternalLink, Moon, Sun } from 'lucide-react';
 import { useDarkMode } from '@/lib/hooks/useDarkMode';
 import { Tooltip } from '@/components/ui/tooltip';
 import { KillSwitchBadge } from '@/components/domain/KillSwitchBadge';
+import { EnvironmentStatus } from '@/components/domain/EnvironmentStatus';
 import { cn } from '@/lib/cn';
 
 const TITLES: Record<string, { title: string; sub: string }> = {
@@ -42,6 +43,7 @@ export function TopBar(): React.ReactElement {
       </div>
 
       <div className="flex items-center gap-2">
+        <EnvironmentStatus />
         <KillSwitchBadge />
 
         <Tooltip content="GitHub" side="bottom">

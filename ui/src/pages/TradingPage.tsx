@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -11,14 +11,17 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { BookLadder } from '@/components/domain/BookLadder';
 import { OrderForm } from '@/components/domain/OrderForm';
 import { PageHeader } from '@/components/domain/PageHeader';
 import { DataTable, type Column } from '@/components/domain/DataTable';
 import { Empty } from '@/components/ui/empty';
+import { Tooltip } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { formatClock, formatPrice, formatQty, truncateId } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks/useDocumentTitle';
+import { useLocalStorageState } from '@/lib/hooks/useLocalStorageState';
 import { cn } from '@/lib/cn';
 import type { Fill, PlaceOrderRequest, PlaceOrderResponse } from '@/lib/types';
 
@@ -30,10 +33,55 @@ interface PlacedRow {
   placedAt: number;
 }
 
+type ActivityTab = 'recent' | 'mine';
+
+function reviveSymbol(value: unknown): string {
+  return typeof value === 'string' && SYMBOLS.includes(value as (typeof SYMBOLS)[number])
+    ? value
+    : 'BTC-USD';
+}
+
+function reviveActivityTab(value: unknown): ActivityTab {
+  return value === 'mine' ? 'mine' : 'recent';
+}
+
+function revivePlacedRows(value: unknown): PlacedRow[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isPlacedRow).slice(0, 30);
+}
+
+function isPlacedRow(value: unknown): value is PlacedRow {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<PlacedRow>;
+  return (
+    typeof row.placedAt === 'number' &&
+    !!row.request &&
+    typeof row.request === 'object' &&
+    typeof row.request.symbol === 'string' &&
+    (row.request.side === 'buy' || row.request.side === 'sell') &&
+    typeof row.request.qty === 'number' &&
+    !!row.response &&
+    typeof row.response === 'object' &&
+    typeof row.response.order_id === 'string' &&
+    typeof row.response.status === 'string'
+  );
+}
+
 export function TradingPage(): React.ReactElement {
   useDocumentTitle('Trading');
-  const [symbol, setSymbol] = React.useState<string>('BTC-USD');
-  const [placed, setPlaced] = React.useState<PlacedRow[]>([]);
+  const [symbol, setSymbol] = useLocalStorageState<string>('atlas:trading:symbol', 'BTC-USD', {
+    revive: reviveSymbol,
+  });
+  const [activityTab, setActivityTab] = useLocalStorageState<ActivityTab>(
+    'atlas:trading:activity-tab',
+    'recent',
+    { revive: reviveActivityTab },
+  );
+  const [placed, setPlaced] = useLocalStorageState<PlacedRow[]>(
+    'atlas:trading:placed-orders',
+    [],
+    { revive: revivePlacedRows },
+  );
 
   const book = useQuery({
     queryKey: ['book-snapshot', symbol, 20],
@@ -54,8 +102,9 @@ export function TradingPage(): React.ReactElement {
     (response: PlaceOrderResponse, request: PlaceOrderRequest) => {
       setPlaced((prev) => [{ request, response, placedAt: Date.now() }, ...prev].slice(0, 30));
     },
-    [],
+    [setPlaced],
   );
+  const clearPlaced = React.useCallback(() => setPlaced([]), [setPlaced]);
 
   return (
     <div className="px-6 py-8 sm:px-8">
@@ -138,19 +187,35 @@ export function TradingPage(): React.ReactElement {
         {/* Recent / mine */}
         <Card className="md:col-span-3">
           <CardHeader className="pb-0">
-            <Tabs defaultValue="recent">
+            <Tabs value={activityTab} onValueChange={(value) => setActivityTab(value as ActivityTab)}>
               <TabsList>
                 <TabsTrigger value="recent" data-testid="trading-tab-recent">
                   Recent
                 </TabsTrigger>
                 <TabsTrigger value="mine" data-testid="trading-tab-mine">
-                  Your orders
+                  Submitted
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="recent" className="mt-3">
                 <RecentFillsList fills={fills.data?.fills ?? []} isLoading={fills.isLoading} />
               </TabsContent>
               <TabsContent value="mine" className="mt-3">
+                <div className="mb-2 flex justify-end">
+                  <Tooltip content="Clear submitted order ledger" side="bottom">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={placed.length === 0}
+                      onClick={clearPlaced}
+                      data-testid="clear-submitted-orders"
+                      aria-label="Clear submitted orders"
+                      className="h-7 w-7"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </Tooltip>
+                </div>
                 <YourOrdersList rows={placed} />
               </TabsContent>
             </Tabs>
@@ -272,8 +337,8 @@ function YourOrdersList({ rows }: { rows: PlacedRow[] }): React.ReactElement {
       columns={columns}
       rowKey={(r, i) => `${r.response.order_id}-${i}`}
       bordered={false}
-      emptyTitle="No orders this session"
-      emptyDescription="Submit an order to see it here."
+      emptyTitle="No submitted orders"
+      emptyDescription="Submit an order to record it in this browser."
     />
   );
 }

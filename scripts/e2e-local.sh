@@ -589,6 +589,12 @@ async function main() {
 
 	  async function verifyRoutesAndChromeControls() {
 	    await navigate('/', ['Dashboard', 'Risk posture']);
+	    await waitForText('Local live');
+	    const system = await apiJson('GET', '/api/v1/system/info');
+	    const gateway = system.services.find((svc) => svc.name === 'order-gateway');
+	    if (!gateway || gateway.address !== '127.0.0.1:50051' || gateway.healthy !== true) {
+	      throw new Error(`topbar environment is not bound to the live gateway: ${JSON.stringify(system)}`);
+	    }
 	    const wasDark = await evaluate("document.documentElement.classList.contains('dark')");
 	    await click(tid('theme-toggle'), 'theme toggle');
 	    await waitForExpression(
@@ -654,6 +660,16 @@ async function main() {
 	    await click(tid('order-submit'), 'submit sell order');
 	    await waitForResponse('/api/v1/orders', 'sell order', since);
 	    await click(tid('trading-tab-mine'), 'your orders tab after sell');
+	    await waitForText('SELL');
+	    await navClick('nav-dashboard', '/', 'Risk posture');
+	    await navClick('nav-trading', '/trading', 'Place order');
+	    await waitForText('SELL');
+	    await cdp.send('Page.reload', { ignoreCache: true });
+	    await waitForExpression(
+	      "document.readyState === 'complete' || document.readyState === 'interactive'",
+	      'trading document ready after reload',
+	    );
+	    await waitForText('Place order');
 	    await waitForText('SELL');
 	    const postSellBook = await apiJson('GET', '/api/v1/book/snapshot?symbol=BTC-USD&depth=20');
 	    const remainingBid = postSellBook.bids.find(([price]) => Math.abs(price - buyPrice) < 1e-9);
