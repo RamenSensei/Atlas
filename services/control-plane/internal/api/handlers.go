@@ -37,7 +37,15 @@ import (
 
 	"github.com/atlas-mars/control-plane/internal/gateway"
 	"github.com/atlas-mars/control-plane/internal/proxy"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+const defaultSymbol = "BTC-USD"
+
+var supportedSymbols = map[string]struct{}{
+	defaultSymbol: {},
+}
 
 // Handlers carries dependencies shared by HTTP handlers.
 //
@@ -138,12 +146,21 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad side", http.StatusBadRequest)
 		return
 	}
-	clientID := firstNonEmpty(in.ClientOrderID, in.ClientID)
+	clientID := strings.TrimSpace(firstNonEmpty(in.ClientOrderID, in.ClientID))
 	if clientID == "" {
 		clientID = fmt.Sprintf("http-%d", time.Now().UnixNano())
 	}
+	if !validClientOrderID(clientID) {
+		http.Error(w, "client_order_id length must be 1..=32", http.StatusBadRequest)
+		return
+	}
 	if strings.TrimSpace(in.Symbol) == "" {
 		http.Error(w, "missing symbol", http.StatusBadRequest)
+		return
+	}
+	symbol := normalizeSymbol(in.Symbol)
+	if !isSupportedSymbol(symbol) {
+		http.Error(w, fmt.Sprintf("unsupported symbol: %s", symbol), http.StatusBadRequest)
 		return
 	}
 	orderType := firstNonEmpty(in.Type, in.OrderType)
@@ -182,7 +199,7 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 
 	req := &pb.PlaceOrderRequest{
 		ClientId:  &pb.ClientOrderId{Value: clientID},
-		Symbol:    &pb.Symbol{Value: in.Symbol},
+		Symbol:    &pb.Symbol{Value: symbol},
 		Side:      side,
 		OrderType: ot,
 		Tif:       tif,
@@ -195,6 +212,10 @@ func (h *Handlers) PlaceOrderHandler(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.GW.PlaceOrder(ctx, req)
 	if err != nil {
 		slog.Error("PlaceOrder failed", "error", err)
+		if st, ok := status.FromError(err); ok && st.Code() == codes.InvalidArgument {
+			http.Error(w, st.Message(), http.StatusBadRequest)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -297,6 +318,23 @@ func (h *Handlers) KillSwitchHandler(w http.ResponseWriter, r *http.Request) {
 // BookSnapshotHandler subscribes to the book stream and returns the first frame.
 // This is a simplified one-shot endpoint and does not hold the connection open.
 func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
+	symbol := normalizeSymbol(r.URL.Query().Get("symbol"))
+	if symbol == "" {
+		symbol = defaultSymbol
+	}
+	if !isSupportedSymbol(symbol) {
+		http.Error(w, fmt.Sprintf("unsupported symbol: %s", symbol), http.StatusBadRequest)
+		return
+	}
+	depth := 50
+	if rawDepth := strings.TrimSpace(r.URL.Query().Get("depth")); rawDepth != "" {
+		parsed, err := strconv.Atoi(rawDepth)
+		if err != nil || parsed <= 0 {
+			http.Error(w, "bad depth", http.StatusBadRequest)
+			return
+		}
+		depth = min(parsed, 200)
+	}
 	if h.GW == nil {
 		http.Error(w, "order-gateway unavailable", http.StatusServiceUnavailable)
 		return
@@ -304,8 +342,8 @@ func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := withTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	stream, err := h.GW.Stub().SubscribeBook(ctx, &pb.SubscribeBookRequest{
-		Symbol: &pb.Symbol{Value: r.URL.Query().Get("symbol")},
-		Depth:  uint32(50),
+		Symbol: &pb.Symbol{Value: symbol},
+		Depth:  uint32(depth),
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -318,7 +356,7 @@ func (h *Handlers) BookSnapshotHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	// Flatten the snapshot to a JSON-friendly map.
 	out := map[string]any{
-		"symbol": snap.Symbol.GetValue(),
+		"symbol": symbol,
 		"ts":     timestampToRFC3339(snap.Ts),
 		"bids":   levelsToJSON(snap.Bids),
 		"asks":   levelsToJSON(snap.Asks),
@@ -443,6 +481,20 @@ func firstNonEmpty(values ...string) string {
 func decimalGreaterThanZero(value string) bool {
 	parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 	return err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) && parsed > 0
+}
+
+func validClientOrderID(value string) bool {
+	n := len(strings.TrimSpace(value))
+	return n >= 1 && n <= 32
+}
+
+func normalizeSymbol(value string) string {
+	return strings.ToUpper(strings.TrimSpace(value))
+}
+
+func isSupportedSymbol(value string) bool {
+	_, ok := supportedSymbols[normalizeSymbol(value)]
+	return ok
 }
 
 func parseSide(s string) (pb.Side, bool) {

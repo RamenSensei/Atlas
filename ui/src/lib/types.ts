@@ -292,6 +292,30 @@ export interface TournamentSampleResponse {
   regret_curve: RegretCurvePoint[];
 }
 
+export interface CournotEquilibriumRequest {
+  a: number;
+  b: number;
+  c: number;
+  n_players: number;
+  max_players?: number;
+}
+
+export interface CournotPoint {
+  n_players: number;
+  q_per_firm: number;
+  total_q: number;
+  price: number;
+  profit_per_firm: number;
+}
+
+export interface CournotEquilibriumResponse {
+  q_per_firm: number;
+  total_q: number;
+  price: number;
+  profit_per_firm: number;
+  points: CournotPoint[];
+}
+
 // ----- Copilot ---------------------------------------------------------------
 
 export interface TranscriptMessage {

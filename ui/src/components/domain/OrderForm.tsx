@@ -42,17 +42,20 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
 
   const priceNum = parseFloat(price);
   const qtyNum = parseFloat(qty);
+  const clientIdValue = clientId.trim();
 
   const priceInvalid = !isPriceless && (Number.isNaN(priceNum) || priceNum <= 0);
   const qtyInvalid = Number.isNaN(qtyNum) || qtyNum <= 0;
-  const disabled = qtyInvalid || (!isPriceless && priceInvalid);
+  const clientIdInvalid = clientIdValue.length > 32;
+  const disabled = qtyInvalid || (!isPriceless && priceInvalid) || clientIdInvalid;
 
   const mutation = useMutation({
     mutationFn: (body: PlaceOrderRequest) => api.placeOrder(body),
     onSuccess: (data, vars) => {
+      const rejected = data.status.toLowerCase() === 'rejected';
       publish({
-        variant: 'success',
-        title: 'Order accepted',
+        variant: rejected ? 'danger' : 'success',
+        title: rejected ? 'Order rejected' : 'Order accepted',
         description: `${data.order_id.slice(0, 12)} · status ${data.status}`,
       });
       onSubmitted?.(data, vars);
@@ -74,11 +77,11 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         tif,
         qty: qtyNum,
         ...(isPriceless ? {} : { price: priceNum }),
-        ...(clientId.trim() ? { client_order_id: clientId.trim() } : {}),
+        ...(clientIdValue ? { client_order_id: clientIdValue } : {}),
       };
       mutation.mutate(req);
     },
-    [disabled, symbol, side, type, tif, qtyNum, isPriceless, priceNum, clientId, mutation],
+    [disabled, symbol, side, type, tif, qtyNum, isPriceless, priceNum, clientIdValue, mutation],
   );
 
   return (
@@ -107,12 +110,12 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         <div className="space-y-1">
           <Label htmlFor="order-type">Type</Label>
           <Select value={type} onValueChange={(v) => setType(v as OrderType)}>
-            <SelectTrigger id="order-type">
+            <SelectTrigger id="order-type" data-testid="order-type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {TYPES.map((t) => (
-                <SelectItem key={t} value={t}>
+                <SelectItem key={t} value={t} data-testid={`order-type-${t}`}>
                   {t.toUpperCase()}
                 </SelectItem>
               ))}
@@ -122,12 +125,12 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
         <div className="space-y-1">
           <Label htmlFor="order-tif">Time in force</Label>
           <Select value={tif} onValueChange={(v) => setTif(v as TimeInForce)}>
-            <SelectTrigger id="order-tif">
+            <SelectTrigger id="order-tif" data-testid="order-tif">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {TIFS.map((t) => (
-                <SelectItem key={t} value={t}>
+                <SelectItem key={t} value={t} data-testid={`order-tif-${t}`}>
                   {t.toUpperCase()}
                 </SelectItem>
               ))}
@@ -173,9 +176,11 @@ export function OrderForm({ symbol, onSubmitted }: OrderFormProps): React.ReactE
           id="order-cid"
           data-testid="order-cid"
           monospace
+          maxLength={32}
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
           placeholder="cid-..."
+          invalid={clientId.length > 0 && clientIdInvalid}
         />
       </div>
 

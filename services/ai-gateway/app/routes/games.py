@@ -21,6 +21,9 @@ from ai.game_theory.exploitability import (
 )
 from ai.game_theory.regret_matching import RegretMatcher, nash_conv_zero_sum
 from app.schemas import (
+    CournotEquilibriumRequest,
+    CournotEquilibriumResponse,
+    CournotPoint,
     RegretMatchingRequest,
     RegretMatchingResponse,
     TournamentSampleResponse,
@@ -154,6 +157,38 @@ def tournament_sample() -> TournamentSampleResponse:
 
 
 # =============================================================================
+# POST /games/cournot/equilibrium
+# =============================================================================
+
+
+@router.post("/games/cournot/equilibrium", response_model=CournotEquilibriumResponse)
+def cournot_equilibrium(req: CournotEquilibriumRequest) -> CournotEquilibriumResponse:
+    """
+    Compute the symmetric N-player Cournot equilibrium.
+
+    For inverse demand ``p(Q)=max(0, a-bQ)`` and constant marginal cost ``c``,
+    each firm produces ``q_i=max(0, (a-c)/((N+1)b))``.
+    """
+    if req.max_players < req.n_players:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="max_players must be >= n_players",
+        )
+    selected = _cournot_point(req.a, req.b, req.c, req.n_players)
+    points = [
+        _cournot_point(req.a, req.b, req.c, n_players)
+        for n_players in range(2, req.max_players + 1)
+    ]
+    return CournotEquilibriumResponse(
+        q_per_firm=selected.q_per_firm,
+        total_q=selected.total_q,
+        price=selected.price,
+        profit_per_firm=selected.profit_per_firm,
+        points=points,
+    )
+
+
+# =============================================================================
 # Helpers
 # =============================================================================
 
@@ -183,3 +218,17 @@ def _exploit_vs_fixed(matrix: np.ndarray, sigma1: np.ndarray, sigma2: np.ndarray
     cur = float(sigma1 @ matrix @ sigma2)
     best = float(np.max(matrix @ sigma2))
     return max(0.0, best - cur)
+
+
+def _cournot_point(a: float, b: float, c: float, n_players: int) -> CournotPoint:
+    q_per_firm = max(0.0, (a - c) / ((n_players + 1) * b))
+    total_q = q_per_firm * n_players
+    price = max(0.0, a - b * total_q)
+    profit_per_firm = max(0.0, (price - c) * q_per_firm)
+    return CournotPoint(
+        n_players=n_players,
+        q_per_firm=float(q_per_firm),
+        total_q=float(total_q),
+        price=float(price),
+        profit_per_firm=float(profit_per_firm),
+    )

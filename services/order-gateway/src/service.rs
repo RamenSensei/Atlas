@@ -433,6 +433,7 @@ impl ControlPlane for ControlPlaneSvc {
         };
         info!(on = r.on, actor = %r.actor, "kill switch toggled");
 
+        observability::metrics::KILL_SWITCH_ACTIVE.reset();
         observability::metrics::KILL_SWITCH_ACTIVE
             .with_label_values(&[&r.actor])
             .set(if current { 1 } else { 0 });

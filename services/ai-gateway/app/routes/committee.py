@@ -9,17 +9,18 @@ Hosts two routes:
   :class:`ai.llm_agents.committee.Committee`; otherwise we return a canned
   4-message transcript and ``demo_mode: true`` so the UI works offline.
 
-- ``GET /copilot/approvals`` — pending approval queue. Today this is
-  just a canned 1-item list. Wired to a real store once approvals exist.
+- ``GET /copilot/approvals`` — pending approval queue. Development runs keep
+  an in-process queue so approve/reject changes are observable end to end.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.schemas import (
     ApprovalDecisionRequest,
@@ -35,6 +36,11 @@ from app.settings import get_settings
 _log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["committee"])
+
+_approval_lock = threading.Lock()
+_approvals: dict[str, ApprovalItem] = {}
+_approval_seq = 0
+_approval_seeded = False
 
 
 # =============================================================================
@@ -59,7 +65,9 @@ def investigate(req: CommitteeInvestigateRequest) -> CommitteeInvestigateRespons
     """
     settings = get_settings()
     if settings.demo_mode:
-        return _canned_response(req.query, demo_mode=True)
+        response = _canned_response(req.query, demo_mode=True)
+        _enqueue_experiment_approval(response.experiment_config)
+        return response
 
     # Live path: import lazily so a broken transitive dep doesn't poison
     # the demo path (which is the common case during dev).
@@ -72,10 +80,14 @@ def investigate(req: CommitteeInvestigateRequest) -> CommitteeInvestigateRespons
             cfg=CommitteeConfig(enable_rebuttal_round=False),
         )
         report = committee.investigate(req.query)
-        return _report_to_response(report, demo_mode=False)
+        response = _report_to_response(report, demo_mode=False)
+        _enqueue_experiment_approval(response.experiment_config)
+        return response
     except Exception as exc:  # pragma: no cover — exercised only with a key
         _log.warning("live committee failed, returning demo transcript: %s", exc)
-        return _canned_response(req.query, demo_mode=True)
+        response = _canned_response(req.query, demo_mode=True)
+        _enqueue_experiment_approval(response.experiment_config)
+        return response
 
 
 # =============================================================================
@@ -84,30 +96,17 @@ def investigate(req: CommitteeInvestigateRequest) -> CommitteeInvestigateRespons
 
 
 @router.get("/copilot/approvals", response_model=ApprovalsResponse)
-def approvals() -> ApprovalsResponse:
+def approvals(limit: int = Query(default=20, ge=0, le=100)) -> ApprovalsResponse:
     """
     Approval queue snapshot.
 
-    Today this returns one canned item so the UI's "pending approvals" tab
-    has something to render. Real approvals will be served from a store
-    when the workflow lands.
+    Development mode keeps approvals in process so the UI action buttons
+    mutate visible state instead of rendering a static fixture.
     """
-    return ApprovalsResponse(
-        pending=[
-            ApprovalItem(
-                id="approval-demo-001",
-                requested_at=_now_iso(),
-                agent="experiment_manager",
-                action="shadow_deploy",
-                payload={
-                    "experiment_id": "exp-shadow-rl-mm-v18",
-                    "kind": "shadow_deploy",
-                    "duration_minutes": 30,
-                },
-                risk_score=0.35,
-            ),
-        ]
-    )
+    _seed_initial_approval()
+    with _approval_lock:
+        pending = list(_approvals.values())[:limit]
+    return ApprovalsResponse(pending=pending)
 
 
 # =============================================================================
@@ -123,10 +122,17 @@ def decide_approval(
     """
     Acknowledge a human approval decision.
 
-    The queue is still demo-backed, so this endpoint is intentionally
-    stateless. It gives the UI a real end-to-end approval/rejection path while
-    preserving the future contract for a durable approval store.
+    The local store is intentionally in-process, but decisions remove the
+    item from the pending queue so the frontend exercises real state changes.
     """
+    _seed_initial_approval()
+    with _approval_lock:
+        if approval_id not in _approvals:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"approval not found: {approval_id}",
+            )
+        del _approvals[approval_id]
     _log.info("approval decision: id=%s decision=%s actor=%s", approval_id, req.decision, req.actor)
     return ApprovalDecisionResponse(ok=True, id=approval_id, decision=req.decision)
 
@@ -210,6 +216,46 @@ def _canned_response(query: str, *, demo_mode: bool) -> CommitteeInvestigateResp
         experiment_config=experiment_cfg,
         demo_mode=demo_mode,
     )
+
+
+def _seed_initial_approval() -> None:
+    """Seed the local queue once so a fresh dev stack has a real pending item."""
+    global _approval_seeded, _approval_seq
+    with _approval_lock:
+        if _approval_seeded:
+            return
+        _approval_seq = max(_approval_seq, 1)
+        _approvals["approval-demo-001"] = ApprovalItem(
+            id="approval-demo-001",
+            requested_at=_now_iso(),
+            agent="experiment_manager",
+            action="shadow_deploy",
+            payload={
+                "experiment_id": "exp-shadow-rl-mm-v18",
+                "kind": "shadow_deploy",
+                "duration_minutes": 30,
+            },
+            risk_score=0.35,
+        )
+        _approval_seeded = True
+
+
+def _enqueue_experiment_approval(experiment_config: dict[str, Any] | None) -> None:
+    """Add a pending approval for a committee-proposed experiment."""
+    if not experiment_config or not experiment_config.get("human_approval_required"):
+        return
+    global _approval_seq
+    with _approval_lock:
+        _approval_seq += 1
+        approval_id = f"approval-exp-{_approval_seq:03d}"
+        _approvals[approval_id] = ApprovalItem(
+            id=approval_id,
+            requested_at=_now_iso(),
+            agent="experiment_manager",
+            action=str(experiment_config.get("kind") or "experiment"),
+            payload=experiment_config,
+            risk_score=0.42,
+        )
 
 
 # =============================================================================

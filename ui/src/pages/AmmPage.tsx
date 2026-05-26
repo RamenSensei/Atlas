@@ -142,6 +142,7 @@ function V2Tab(): React.ReactElement {
               </div>
               <Slider
                 id="fee"
+                data-testid="amm-v2-fee"
                 min={0}
                 max={300}
                 step={1}
@@ -160,10 +161,18 @@ function V2Tab(): React.ReactElement {
               <div>
                 <Label>Direction</Label>
                 <div className="mt-1 grid grid-cols-2 gap-2">
-                  <SideToggle active={side === 'x_for_y'} onClick={() => setSide('x_for_y')}>
+                  <SideToggle
+                    active={side === 'x_for_y'}
+                    onClick={() => setSide('x_for_y')}
+                    testId="amm-v2-side-x-for-y"
+                  >
                     X → Y
                   </SideToggle>
-                  <SideToggle active={side === 'y_for_x'} onClick={() => setSide('y_for_x')}>
+                  <SideToggle
+                    active={side === 'y_for_x'}
+                    onClick={() => setSide('y_for_x')}
+                    testId="amm-v2-side-y-for-x"
+                  >
                     Y → X
                   </SideToggle>
                 </div>
@@ -423,6 +432,7 @@ function V3Tab(): React.ReactElement {
               </div>
               <Slider
                 id="v3fee"
+                data-testid="amm-v3-fee"
                 min={0}
                 max={300}
                 step={1}
@@ -435,10 +445,18 @@ function V3Tab(): React.ReactElement {
               <div>
                 <Label>Direction</Label>
                 <div className="mt-1 grid grid-cols-2 gap-2">
-                  <SideToggle active={side === 'x_for_y'} onClick={() => setSide('x_for_y')}>
+                  <SideToggle
+                    active={side === 'x_for_y'}
+                    onClick={() => setSide('x_for_y')}
+                    testId="amm-v3-side-x-for-y"
+                  >
                     X → Y
                   </SideToggle>
-                  <SideToggle active={side === 'y_for_x'} onClick={() => setSide('y_for_x')}>
+                  <SideToggle
+                    active={side === 'y_for_x'}
+                    onClick={() => setSide('y_for_x')}
+                    testId="amm-v3-side-y-for-x"
+                  >
                     Y → X
                   </SideToggle>
                 </div>
@@ -738,6 +756,7 @@ function RatioSlider({
       </div>
       <Slider
         className="mt-2"
+        data-testid="amm-lp-ratio"
         min={-1}
         max={1}
         step={0.01}
@@ -771,7 +790,14 @@ function Field({
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} monospace value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      <Input
+        id={id}
+        data-testid={`amm-${id}-input`}
+        monospace
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+      />
     </div>
   );
 }
@@ -779,16 +805,19 @@ function Field({
 function SideToggle({
   active,
   onClick,
+  testId,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  testId?: string;
   children: React.ReactNode;
 }): React.ReactElement {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-testid={testId}
       aria-pressed={active}
       className={cn(
         'inline-flex h-9 items-center justify-center gap-1 rounded-md border text-[12px] font-medium uppercase tracking-[0.05em] transition-colors duration-150',

@@ -28,6 +28,7 @@ export function CopilotPage(): React.ReactElement {
     mutationFn: () => api.investigate({ query }),
     onSuccess: (data) => {
       setResponse(data);
+      qc.invalidateQueries({ queryKey: ['approvals'] });
       if (data.demo_mode) {
         publish({
           title: 'Demo mode',

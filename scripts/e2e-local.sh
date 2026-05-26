@@ -188,6 +188,8 @@ assert buy["order_id"] and buy["status"] in {"new", "partial_fill", "fill"}, buy
 book = get("/api/v1/book/snapshot?symbol=BTC-USD&depth=20")
 assert book["symbol"] == "BTC-USD" and isinstance(book["bids"], list) and isinstance(book["asks"], list), book
 assert book["bids"] and abs(book["bids"][0][0] - 100.0) < 1e-9, book
+unsupported_book_status, _ = request("GET", f"{BASE}/api/v1/book/snapshot?symbol=ETH-USD&depth=20")
+assert unsupported_book_status == 400, unsupported_book_status
 
 sell = post("/api/v1/orders", {
     "symbol": "BTC-USD",
@@ -279,6 +281,15 @@ game = post("/api/v1/games/regret_matching/play", {
 })
 assert abs(sum(game["average_strategy"]) - 1.0) < 1e-6, game
 assert game["exploitability"] < 0.5, game
+
+cournot = post("/api/v1/games/cournot/equilibrium", {
+    "a": 100,
+    "b": 1,
+    "c": 10,
+    "n_players": 2,
+    "max_players": 20,
+})
+assert abs(cournot["q_per_firm"] - 30.0) < 1e-9 and len(cournot["points"]) == 19, cournot
 
 tournament = get("/api/v1/games/tournament/sample")
 assert len(tournament["agents"]) == 3 and len(tournament["meta_nash"]) == 3, tournament

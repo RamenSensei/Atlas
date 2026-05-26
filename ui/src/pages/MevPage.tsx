@@ -472,9 +472,9 @@ function BatchAuctionTab(): React.ReactElement {
                     Fully CoW matched
                   </p>
                   <div className="mt-2 flex items-center gap-2">
-                    <Progress value={result.fully_cow_matched_pct} />
+                    <Progress value={result.fully_cow_matched_pct / 100} />
                     <span className="font-mono text-[12px]">
-                      {formatPct(result.fully_cow_matched_pct * 100, { signed: false })}
+                      {formatPct(result.fully_cow_matched_pct, { signed: false })}
                     </span>
                   </div>
                 </div>
@@ -531,6 +531,7 @@ function OrderEditor({
             <td className="px-3 py-1">
               <Input
                 monospace
+                data-testid={`mev-${side}-price-${i}`}
                 value={String(row.price)}
                 onChange={(e) => update(i, { price: parseFloat(e.target.value) || 0 })}
                 className={cn(
@@ -542,6 +543,7 @@ function OrderEditor({
             <td className="px-3 py-1">
               <Input
                 monospace
+                data-testid={`mev-${side}-qty-${i}`}
                 value={String(row.qty)}
                 onChange={(e) => update(i, { qty: parseFloat(e.target.value) || 0 })}
                 className="h-7"
@@ -552,6 +554,7 @@ function OrderEditor({
                 type="button"
                 onClick={() => remove(i)}
                 aria-label="Remove row"
+                data-testid={`mev-${side}-remove-${i}`}
                 className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-400 transition-colors duration-150 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-900"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -630,7 +633,13 @@ function Field({
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} monospace value={value} onChange={(e) => onChange(e.target.value)} />
+      <Input
+        id={id}
+        data-testid={`mev-${id}-input`}
+        monospace
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }

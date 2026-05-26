@@ -76,3 +76,29 @@ def test_tournament_sample(client) -> None:
     assert math.isclose(sum(body["meta_nash"]), 1.0, abs_tol=1e-6)
     assert body["exploitability"] >= 0.0
     assert len(body["regret_curve"]) > 0
+
+
+def test_cournot_equilibrium_n_player(client) -> None:
+    """N-player Cournot endpoint computes the closed-form equilibrium curve."""
+    r = client.post(
+        "/games/cournot/equilibrium",
+        json={"a": 100, "b": 1, "c": 10, "n_players": 2, "max_players": 20},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert math.isclose(body["q_per_firm"], 30.0, abs_tol=1e-9)
+    assert math.isclose(body["total_q"], 60.0, abs_tol=1e-9)
+    assert math.isclose(body["price"], 40.0, abs_tol=1e-9)
+    assert len(body["points"]) == 19
+    assert body["points"][0]["n_players"] == 2
+    assert body["points"][-1]["n_players"] == 20
+    assert body["points"][0]["q_per_firm"] > body["points"][-1]["q_per_firm"]
+
+
+def test_cournot_bad_curve_bound(client) -> None:
+    """The curve upper bound must include the selected N."""
+    r = client.post(
+        "/games/cournot/equilibrium",
+        json={"a": 100, "b": 1, "c": 10, "n_players": 20, "max_players": 10},
+    )
+    assert r.status_code == 400

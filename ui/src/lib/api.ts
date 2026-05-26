@@ -13,6 +13,8 @@ import type {
   BatchAuctionRequest,
   BatchAuctionResponse,
   BookSnapshot,
+  CournotEquilibriumRequest,
+  CournotEquilibriumResponse,
   HealthResponse,
   InvestigateRequest,
   InvestigateResponse,
@@ -200,6 +202,8 @@ export const api = {
     post<RegretMatchingResponse>('/api/v1/games/regret_matching/play', body, opts),
   tournamentSample: (opts?: FetchOptions) =>
     get<TournamentSampleResponse>('/api/v1/games/tournament/sample', opts),
+  cournotEquilibrium: (body: CournotEquilibriumRequest, opts?: FetchOptions) =>
+    post<CournotEquilibriumResponse>('/api/v1/games/cournot/equilibrium', body, opts),
 
   // copilot
   investigate: (body: InvestigateRequest, opts?: FetchOptions) =>

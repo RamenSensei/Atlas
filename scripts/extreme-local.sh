@@ -412,6 +412,7 @@ async def trading_edges() -> None:
     invalid_cases = [
         ("malformed order JSON", await request("POST", "/api/v1/orders", raw_body=b'{"symbol":'), {400}),
         ("missing symbol", await post("/api/v1/orders", {"side": "buy", "type": "limit", "tif": "gtc", "price": 1, "qty": 0.001}), {400}),
+        ("unsupported symbol", await post("/api/v1/orders", {"symbol": "ETH-USD", "side": "buy", "type": "limit", "tif": "gtc", "price": 1, "qty": 0.001}), {400}),
         ("bad side", await post("/api/v1/orders", {"symbol": "BTC-USD", "side": "hold", "type": "limit", "tif": "gtc", "price": 1, "qty": 0.001}), {400}),
         ("bad order type", await post("/api/v1/orders", {"symbol": "BTC-USD", "side": "buy", "type": "peg", "tif": "gtc", "price": 1, "qty": 0.001}), {400}),
         ("limit missing price", await post("/api/v1/orders", {"symbol": "BTC-USD", "side": "buy", "type": "limit", "tif": "gtc", "qty": 0.001}), {400}),
@@ -421,6 +422,8 @@ async def trading_edges() -> None:
         ("infinite string price", await post("/api/v1/orders", {"symbol": "BTC-USD", "side": "buy", "type": "limit", "tif": "gtc", "price": "+Inf", "qty": 0.001}), {400}),
         ("cancel bad id", await delete("/api/v1/orders/not-hex"), {400}),
         ("cancel unknown id", await delete("/api/v1/orders/ffffffffffffffff"), {502}),
+        ("unsupported book symbol", await get("/api/v1/book/snapshot?symbol=ETH-USD&depth=10"), {400}),
+        ("bad book depth", await get("/api/v1/book/snapshot?symbol=BTC-USD&depth=0"), {400}),
     ]
     for label, resp, allowed in invalid_cases:
         require_status(resp, allowed, label)
@@ -462,6 +465,7 @@ async def ai_edges() -> None:
         ("/api/v1/web3/batch_auction", {"bids": [{"price": 100 + i * 0.01, "qty": 1} for i in range(120)], "asks": [{"price": 99 - i * 0.01, "qty": 1} for i in range(120)]}, "batch auction 240 orders"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[0, -1], [1, 0]], "steps": 200000, "opponent_strategy": "uniform"}, "regret max steps"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1, -1], [-1, 1]], "steps": 4000, "opponent_strategy": "best_response"}, "regret best response"),
+        ("/api/v1/games/cournot/equilibrium", {"a": 1e9, "b": 1e3, "c": 10, "n_players": 500, "max_players": 500}, "Cournot max players"),
         ("/api/v1/rag/search", {"query": "deterministic replay risk engine market microstructure " * 20, "k": 50}, "RAG max k"),
         ("/api/v1/copilot/investigate", {"query": "x" * 4000}, "committee max query"),
         ("/api/v1/copilot/approvals/approval-demo-001", {"decision": "reject", "actor": "extreme", "reason": "edge verification"}, "approval reject"),
@@ -472,7 +476,7 @@ async def ai_edges() -> None:
     tournament = require_dict(await get("/api/v1/games/tournament/sample"), "tournament sample")
     if len(tournament.get("agents", [])) != 3:
         raise AssertionError(f"bad tournament sample: {tournament}")
-    approvals = require_dict(await get("/api/v1/copilot/approvals?limit=9999"), "approvals")
+    approvals = require_dict(await get("/api/v1/copilot/approvals?limit=100"), "approvals")
     if not approvals.get("pending"):
         raise AssertionError(f"approvals queue should be visible: {approvals}")
 
@@ -488,6 +492,7 @@ async def ai_edges() -> None:
         ("/api/v1/web3/batch_auction", {"bids": [{"price": -1, "qty": 1}], "asks": []}, "batch negative price"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1], [1, 2]], "steps": 10}, "regret ragged matrix"),
         ("/api/v1/games/regret_matching/play", {"payoff_matrix": [[1]], "steps": 200001}, "regret too many steps"),
+        ("/api/v1/games/cournot/equilibrium", {"a": 100, "b": 1, "c": 10, "n_players": 20, "max_players": 10}, "Cournot bad max players"),
         ("/api/v1/rag/search", {"query": "", "k": 1}, "RAG empty query"),
         ("/api/v1/rag/search", {"query": "x", "k": 51}, "RAG k too high"),
         ("/api/v1/copilot/investigate", {"query": "x" * 4001}, "committee query too long"),

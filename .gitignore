@@ -66,6 +66,7 @@ data/replay/*.bin
 data/replay/*.parquet
 data/replay/*.csv
 !data/replay/.gitkeep
+!data/replay/demo.csv
 ai/checkpoints/
 *.pt
 *.safetensors

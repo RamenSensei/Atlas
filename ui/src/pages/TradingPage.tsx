@@ -25,7 +25,7 @@ import { useLocalStorageState } from '@/lib/hooks/useLocalStorageState';
 import { cn } from '@/lib/cn';
 import type { Fill, PlaceOrderRequest, PlaceOrderResponse } from '@/lib/types';
 
-const SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'AVAX-USD'] as const;
+const SYMBOLS = ['BTC-USD'] as const;
 
 interface PlacedRow {
   request: PlaceOrderRequest;
@@ -117,12 +117,12 @@ export function TradingPage(): React.ReactElement {
               Symbol
             </span>
             <Select value={symbol} onValueChange={setSymbol}>
-              <SelectTrigger className="w-[136px]">
+              <SelectTrigger className="w-[136px]" data-testid="trading-symbol-trigger">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {SYMBOLS.map((s) => (
-                  <SelectItem key={s} value={s}>
+                  <SelectItem key={s} value={s} data-testid={`trading-symbol-${s}`}>
                     {s}
                   </SelectItem>
                 ))}

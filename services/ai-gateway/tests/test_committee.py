@@ -46,14 +46,30 @@ def test_approvals_pending(client) -> None:
 
 
 def test_approval_decision_acknowledged(client) -> None:
-    """Approval decisions should round-trip for the UI action buttons."""
+    """Approval decisions remove the item from the pending queue."""
+    pending = client.get("/copilot/approvals").json()["pending"]
+    assert pending
+    approval_id = pending[0]["id"]
+
     r = client.post(
-        "/copilot/approvals/approval-demo-001",
+        f"/copilot/approvals/{approval_id}",
         json={"decision": "approve", "actor": "pytest"},
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body == {"ok": True, "id": "approval-demo-001", "decision": "approve"}
+    assert body == {"ok": True, "id": approval_id, "decision": "approve"}
+
+    pending_after = client.get("/copilot/approvals").json()["pending"]
+    assert approval_id not in {item["id"] for item in pending_after}
+
+
+def test_unknown_approval_decision_rejected(client) -> None:
+    """Unknown approvals should not look successful to the UI."""
+    r = client.post(
+        "/copilot/approvals/does-not-exist",
+        json={"decision": "reject", "actor": "pytest"},
+    )
+    assert r.status_code == 404
 
 
 def test_rag_search_returns_results(client) -> None:

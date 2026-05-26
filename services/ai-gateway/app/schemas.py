@@ -260,6 +260,36 @@ class TournamentSampleResponse(_LenientModel):
     regret_curve: list[dict[str, float]]
 
 
+class CournotEquilibriumRequest(_StrictModel):
+    """N-player symmetric Cournot equilibrium input."""
+
+    a: float = Field(..., gt=0, description="Inverse-demand intercept")
+    b: float = Field(..., gt=0, description="Inverse-demand slope")
+    c: float = Field(..., ge=0, description="Constant marginal cost")
+    n_players: int = Field(..., ge=2, le=500)
+    max_players: int = Field(default=20, ge=2, le=500)
+
+
+class CournotPoint(_LenientModel):
+    """One point on the N-player Cournot curve."""
+
+    n_players: int
+    q_per_firm: float
+    total_q: float
+    price: float
+    profit_per_firm: float
+
+
+class CournotEquilibriumResponse(_LenientModel):
+    """N-player symmetric Cournot equilibrium output."""
+
+    q_per_firm: float
+    total_q: float
+    price: float
+    profit_per_firm: float
+    points: list[CournotPoint]
+
+
 # =============================================================================
 # Committee
 # =============================================================================
