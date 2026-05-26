@@ -148,6 +148,99 @@ export interface QuantExecutionPlanResponse {
   schedule: QuantExecutionPlanChild[];
 }
 
+export interface QuantResearchSource {
+  id: string;
+  label: string;
+  kind: string;
+  symbol: string;
+  venue: string;
+  weight: number;
+  description: string;
+}
+
+export interface QuantResearchPoint {
+  step: number;
+  ts: string;
+  label: string;
+  source_id: string;
+  source_label: string;
+  regime: string;
+  mid: number;
+  return_bps: number;
+  realized_vol_bps: number;
+  spread_bps: number;
+  imbalance: number;
+  liquidity_score: number;
+  toxicity_score: number;
+  callback_bps: number;
+  drawdown_bps: number;
+  twap_bps: number;
+  vwap_bps: number;
+  avellaneda_stoikov_bps: number;
+  rl_callback_guard_bps: number;
+  twap_drawdown_bps: number;
+  vwap_drawdown_bps: number;
+  avellaneda_stoikov_drawdown_bps: number;
+  rl_callback_guard_drawdown_bps: number;
+}
+
+export interface QuantResearchStrategy {
+  source_id: string;
+  source_label: string;
+  name: string;
+  family: string;
+  last_bps: number;
+  pnl_bps: number;
+  max_drawdown_bps: number;
+  sharpe: number;
+  sortino: number;
+  calmar: number;
+  hit_rate: number;
+  turnover: number;
+  callback_capture_bps: number;
+  callback_events: number;
+}
+
+export interface QuantCallbackEvent {
+  source_id: string;
+  source_label: string;
+  regime: string;
+  start_step: number;
+  trough_step: number;
+  recovery_step: number;
+  duration_steps: number;
+  depth_bps: number;
+  recovery_bps: number;
+  spread_at_trough_bps: number;
+  toxicity_at_trough: number;
+  action: string;
+}
+
+export interface QuantResearchSummary {
+  max_callback_bps: number;
+  worst_source_id: string;
+  worst_source_label: string;
+  best_strategy: string;
+  best_strategy_pnl_bps: number;
+  rl_guard_drawdown_bps: number;
+  callback_events: number;
+  data_source_count: number;
+}
+
+export interface QuantResearchResponse {
+  symbol: string;
+  ts: string;
+  horizon_steps: number;
+  market_data_source: string;
+  market_data_venue: string;
+  market_connected: boolean;
+  sources: QuantResearchSource[];
+  points: QuantResearchPoint[];
+  strategies: QuantResearchStrategy[];
+  callback_events: QuantCallbackEvent[];
+  summary: QuantResearchSummary;
+}
+
 // ----- Risk ------------------------------------------------------------------
 
 export interface RiskRule {

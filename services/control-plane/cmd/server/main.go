@@ -176,6 +176,7 @@ func buildMux(handlers *api.Handlers, uiDist string) *http.ServeMux {
 	mux.HandleFunc("/api/v1/book/snapshot", handlers.BookSnapshotHandler)
 	mux.HandleFunc("/api/v1/quant/microstructure", handlers.QuantMicrostructureHandler)
 	mux.HandleFunc("/api/v1/quant/execution-plan", handlers.QuantExecutionPlanHandler)
+	mux.HandleFunc("/api/v1/quant/research", handlers.QuantResearchHandler)
 
 	// AI / Web3 / games / copilot / rag — proxy to ai-gateway.
 	aiProxy := handlers.AIProxyHandler("/api/v1")

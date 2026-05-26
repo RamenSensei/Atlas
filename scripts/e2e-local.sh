@@ -221,6 +221,11 @@ plan = post("/api/v1/quant/execution-plan", {
     "urgency": "balanced",
 })
 assert plan["expected_vwap"] > 0 and len(plan["schedule"]) == 5, plan
+research = get("/api/v1/quant/research?symbol=BTC-USD&horizon=120")
+assert len(research["sources"]) >= 4, research
+assert len(research["points"]) >= 120 * 4, research
+assert research["summary"]["callback_events"] > 0, research
+assert research["callback_events"] and research["strategies"], research
 
 sell = post("/api/v1/orders", {
     "symbol": "BTC-USD",
@@ -828,8 +833,13 @@ async function main() {
 	  }
 
 	  async function verifyGameClicks() {
-	    await navClick('nav-game-theory', '/games', 'Regret matching');
-	    const since = markResponses();
+	    await navClick('nav-game-theory', '/games', 'Quant research curves');
+	    await waitForText('Callback / drawdown');
+	    await waitForText('RL callback guard');
+	    let since = markResponses();
+	    await click(tid('quant-research-refresh'), 'refresh quant research');
+	    await waitForResponse('/api/v1/quant/research', 'quant research', since);
+	    since = markResponses();
 	    await click(tid('games-regret-run'), 'run regret matching');
 	    await waitForResponse('/api/v1/games/regret_matching/play', 'regret matching', since);
 	    await waitForExpression(

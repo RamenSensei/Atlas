@@ -57,6 +57,9 @@ in Python where the ML/RL ecosystem lives.
   spread bps, top-of-book imbalance, feed event rate, and L2 depth curves
 - Trading includes a live L2 execution planner with sweep VWAP, expected
   slippage, participation, risk flags, and child-order schedules
+- Game theory includes dynamic quant research curves from live L2, cross-asset
+  proxy, synthetic stress, and replay-shock sources, centered on callback /
+  drawdown events and RL guard behavior
 - 9 pages cover the whole platform: Dashboard, Trading, Risk, Replay,
   AMM playground, MEV lab, Game theory, LLM Copilot, About
 

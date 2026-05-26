@@ -94,6 +94,18 @@ POST /api/v1/quant/execution-plan
     max_participation_pct, urgency: "passive"|"balanced"|"urgent" }
   -> { benchmark_mid, expected_vwap, expected_slippage_bps,
        participation_pct, risk_flags, schedule: [{ after_seconds, qty, limit_price, style }] }
+
+GET /api/v1/quant/research?symbol=BTC-USD&horizon=240
+  -> { market_data_source, sources: [{ id, kind, symbol, venue, weight }],
+       points: [{ source_id, step, mid, return_bps, callback_bps, drawdown_bps,
+                  twap_bps, vwap_bps, avellaneda_stoikov_bps,
+                  rl_callback_guard_bps, liquidity_score, toxicity_score }],
+       strategies: [{ source_id, name, pnl_bps, max_drawdown_bps, sharpe,
+                      sortino, hit_rate, callback_capture_bps }],
+       callback_events: [{ source_id, start_step, trough_step, depth_bps,
+                           duration_steps, toxicity_at_trough, action }],
+       summary: { max_callback_bps, best_strategy, callback_events,
+                  data_source_count } }
 ```
 
 ## AMM (proxied to ai-gateway)

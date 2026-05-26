@@ -25,6 +25,7 @@ import type {
   QuantExecutionPlanRequest,
   QuantExecutionPlanResponse,
   QuantMicrostructureResponse,
+  QuantResearchResponse,
   RagSearchRequest,
   RagSearchResponse,
   RecentFillsResponse,
@@ -176,6 +177,11 @@ export const api = {
     ),
   quantExecutionPlan: (body: QuantExecutionPlanRequest, opts?: FetchOptions) =>
     post<QuantExecutionPlanResponse>('/api/v1/quant/execution-plan', body, opts),
+  quantResearch: (symbol: string, horizon = 240, opts?: FetchOptions) =>
+    get<QuantResearchResponse>(
+      `/api/v1/quant/research?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}`,
+      opts,
+    ),
 
   // risk
   riskRules: (opts?: FetchOptions) => get<RiskRulesResponse>('/api/v1/risk/rules', opts),

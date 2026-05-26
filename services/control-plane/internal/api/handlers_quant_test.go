@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestComputeMicrostructure(t *testing.T) {
 	bids := []quantLevel{
@@ -59,5 +62,60 @@ func TestBuildExecutionPlanFlagsParticipation(t *testing.T) {
 	}
 	if len(got.RiskFlags) != 3 {
 		t.Fatalf("risk flags = %#v, want 3 flags", got.RiskFlags)
+	}
+}
+
+func TestBuildQuantResearchProducesDynamicCallbackCurves(t *testing.T) {
+	micro := microstructureResponse{
+		Symbol:    "BTC-USD",
+		BestBid:   99.99,
+		BestAsk:   100.01,
+		Mid:       100,
+		SpreadBps: 2,
+		BidDepth:  8,
+		AskDepth:  6,
+		Imbalance: 0.25,
+		BuySweep:  sweepEstimate{Side: "buy", Qty: 1, FilledQty: 1, VWAP: 100.02, Complete: true},
+		SellSweep: sweepEstimate{Side: "sell", Qty: 1, FilledQty: 1, VWAP: 99.98, Complete: true},
+	}
+	metrics := metricsSummaryResponse{
+		Source:                "live",
+		MarketDataSource:      "coinbase",
+		MarketDataVenue:       "coinbase",
+		MarketDataSymbol:      "BTC-USD",
+		MarketDataConnected:   true,
+		MarketDataEventsTotal: 1000,
+	}
+
+	got := buildQuantResearch("BTC-USD", micro, metrics, 120, 7, time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC))
+	if len(got.Sources) < 4 {
+		t.Fatalf("sources = %d, want at least 4", len(got.Sources))
+	}
+	if len(got.Points) != got.HorizonSteps*len(got.Sources) {
+		t.Fatalf("points = %d, want %d", len(got.Points), got.HorizonSteps*len(got.Sources))
+	}
+	if len(got.CallbackEvents) == 0 {
+		t.Fatalf("expected callback events")
+	}
+	if got.Summary.MaxCallbackBps <= 0 || got.Summary.DataSourceCount < 4 {
+		t.Fatalf("bad summary: %+v", got.Summary)
+	}
+	var twapDD, rlDD float64
+	for _, strategy := range got.Strategies {
+		if strategy.SourceID != "replay_liquidity_gap" {
+			continue
+		}
+		switch strategy.Name {
+		case "TWAP":
+			twapDD = strategy.MaxDrawdownBps
+		case "RL callback guard":
+			rlDD = strategy.MaxDrawdownBps
+		}
+	}
+	if twapDD <= 0 || rlDD <= 0 {
+		t.Fatalf("expected strategy drawdowns, twap=%v rl=%v", twapDD, rlDD)
+	}
+	if rlDD > twapDD {
+		t.Fatalf("RL callback guard drawdown = %v, want <= TWAP %v", rlDD, twapDD)
 	}
 }

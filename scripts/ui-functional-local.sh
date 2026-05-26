@@ -608,6 +608,12 @@ async function main() {
   if (badPct) throw new Error('batch auction displayed fully_cow_matched_pct as 10,000%');
 
   await navigate('nav-game-theory', '/games', 'Regret matching');
+  await waitForText('Quant research curves');
+  await waitForText('Callback / drawdown');
+  await waitForText('RL callback guard');
+  since = markResponses();
+  await click(tid('quant-research-refresh'), 'refresh quant research');
+  await waitForResponse('/api/v1/quant/research', 'quant research', since);
   await fill(tid('games-steps'), '200', 'regret steps');
   await click(tid('games-matrix-rps'), 'RPS preset');
   await click(tid('games-opponent-uniform'), 'uniform opponent');

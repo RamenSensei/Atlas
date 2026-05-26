@@ -19,6 +19,7 @@ import { Empty } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChartFrame } from '@/components/domain/ChartFrame';
 import { PageHeader } from '@/components/domain/PageHeader';
+import { QuantResearchPanel } from '@/components/domain/QuantResearchPanel';
 import { api, ApiError } from '@/lib/api';
 import {
   formatNumber,
@@ -70,6 +71,7 @@ export function GamesPage(): React.ReactElement {
       />
 
       <div className="space-y-6">
+        <QuantResearchPanel symbol="BTC-USD" />
         <RegretMatchingSection />
         <TournamentSection />
         <CournotSection />
